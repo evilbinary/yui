@@ -198,6 +198,8 @@ ButtonComponent* button_component_create_from_json(Layer* layer, cJSON* json_obj
     component->icon_text = NULL;
     component->icon_tex = NULL;
     component->icon_size = 0;
+    component->icon_gap = 6;
+    component->icon_align = ICON_ALIGN_LEFT;
     
     // 设置默认颜色
     component->colors[LAYER_STATE_NORMAL] = (Color){100, 149, 237, 255};    // 蓝色
@@ -236,7 +238,6 @@ ButtonComponent* button_component_create_from_json(Layer* layer, cJSON* json_obj
             component->icon_size = iconSize->valueint;
         }
 
-        component->icon_gap = 4;
         cJSON* iconGap = cJSON_GetObjectItem(json_obj, "iconGap");
         if (iconGap) {
             component->icon_gap = iconGap->valueint;
@@ -254,6 +255,15 @@ ButtonComponent* button_component_create_from_json(Layer* layer, cJSON* json_obj
             } else if (strcmp(iconAlign->valuestring, "center") == 0) {
                 component->icon_align = ICON_ALIGN_CENTER;
             }
+        }
+    }
+
+    if (layer->radius <= 0) {
+        cJSON* style_item = json_obj ? cJSON_GetObjectItem(json_obj, "style") : NULL;
+        int has_radius = style_item && (cJSON_HasObjectItem(style_item, "radius") ||
+                                        cJSON_HasObjectItem(style_item, "borderRadius"));
+        if (!has_radius) {
+            layer->radius = 6;
         }
     }
 

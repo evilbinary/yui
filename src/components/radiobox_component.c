@@ -311,7 +311,7 @@ void radiobox_component_render(Layer* layer) {
     const char* label_text = layer_get_label(layer);
     if (label_text[0] != '\0' && layer->font && layer->font->default_font) {
         // 计算标签位置（在复选框右侧，垂直居中）
-        int label_x = layer->rect.x + layer->rect.w + 5;  // 5像素间距
+        int label_x = layer->rect.x + layer->rect.w + 8;  // 8像素间距
 
         // 使用backend_render_texture渲染文本到纹理
         Texture* text_texture = backend_render_texture(layer->font->default_font, label_text, text_color);

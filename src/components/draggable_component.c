@@ -363,9 +363,9 @@ DraggableComponent* draggable_component_create(Layer* layer)
     }
 
     component->layer = layer;
-    component->drag_handle_height = 36;
+    component->drag_handle_height = 28;
     component->show_dots = 1;
-    component->dot_size = 4;
+    component->dot_size = 3;
     component->dot_color = (Color){137, 180, 250, 255};
     draggable_ensure_absolute_layout(layer);
     layer->component = component;

@@ -17,7 +17,7 @@
 
 #define TEXT_LINE_SPACING 2
 #define TEXT_LINE_NUMBER_GAP 12
-#define TEXT_DEFAULT_PADDING 5
+#define TEXT_DEFAULT_PADDING 8
 #define TEXT_INTERNAL_SCROLLBAR_WIDTH 5
 
 static void text_component_get_padding(Layer* layer, int* top, int* right, int* bottom, int* left)
@@ -1046,7 +1046,7 @@ TextComponent* text_component_create(Layer* layer) {
     component->wrap = 1;
     component->editable = 1;  // 默认设置为可编辑状态
     component->show_line_numbers = 0;  // 默认不显示行号
-    component->line_number_width = 40;  // 默认行号区域宽度
+    component->line_number_width = 44;  // 默认行号区域宽度
     component->line_number_color = (Color){133, 133, 133, 255};  // 默认行号颜色
     component->line_number_bg_color = (Color){30, 30, 30, 255};  // 默认行号背景颜色
     component->selection_color = (Color){70, 130, 180, 100};  // 默认选中颜色（半透明蓝色）

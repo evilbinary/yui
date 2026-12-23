@@ -121,7 +121,7 @@ LabelComponent* label_component_create_from_json(Layer* layer, cJSON* json_obj) 
     component->auto_size = 0;
     component->icon_align = ICON_ALIGN_LEFT;
     component->icon_size = 0;
-    component->icon_gap = 4;
+    component->icon_gap = 6;
 
     if (json_obj) {
         cJSON* text_align = cJSON_GetObjectItem(json_obj, "textAlign");

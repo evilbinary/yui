@@ -174,6 +174,14 @@ CheckboxComponent* checkbox_component_create_from_json(Layer* layer, cJSON* json
     if (component) {
         checkbox_apply_style_from_json(component, json_obj);
     }
+    if (layer->radius <= 0) {
+        cJSON* style = json_obj ? cJSON_GetObjectItem(json_obj, "style") : NULL;
+        int has_radius = style && (cJSON_HasObjectItem(style, "radius") ||
+                                   cJSON_HasObjectItem(style, "borderRadius"));
+        if (!has_radius && !checkbox_is_switch(layer)) {
+            layer->radius = 4;
+        }
+    }
     return component;
 }
 
@@ -417,7 +425,7 @@ void checkbox_component_render(Layer* layer) {
     // 绘制标签文本，使用layer->label和layer->color
     const char* label_text = layer_get_label(layer);
     if (label_text[0] != '\0' && layer->font && layer->font->default_font) {
-        int label_x = layer->rect.x + layer->rect.w + 5;
+        int label_x = layer->rect.x + layer->rect.w + 8;
         
         Color text_color = layer->color;
         checkbox_dim_color(&text_color, is_disabled);

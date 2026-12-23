@@ -83,7 +83,7 @@ ScrollbarComponent* scrollbar_component_create(Layer* layer, Layer* target_layer
     component->layer = layer;
     component->target_layer = target_layer;
     component->direction = direction;
-    component->thickness = 8;  // 默认厚度
+    component->thickness = 6;  // 默认厚度
     component->track_color = (Color){200, 200, 200, 255};  // 默认轨道颜色
     component->thumb_color = (Color){100, 100, 100, 255};  // 默认滑块颜色
     component->is_dragging = 0;
@@ -125,7 +125,7 @@ void scrollbar_component_update_position(ScrollbarComponent* component) {
 
     /* 没有显式尺寸时保持旧行为：自动停靠到目标右侧/底部。 */
     int explicit_rect = scrollbar_layer->rect.w > 0 && scrollbar_layer->rect.h > 0;
-    int thickness = component->thickness > 0 ? component->thickness : 8;
+    int thickness = component->thickness > 0 ? component->thickness : 6;
 
     if (component->direction == SCROLLBAR_DIRECTION_VERTICAL) {
         int visible_height = target->rect.h;

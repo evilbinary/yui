@@ -92,7 +92,7 @@ TabComponent* tab_component_create(Layer* layer) {
   component->tabs = NULL;
   component->tab_count = 0;
   component->active_tab = -1;
-  component->tab_height = 30;
+  component->tab_height = 34;
   component->tab_color = (Color){240, 240, 240, 255};
   component->active_tab_color = (Color){255, 255, 255, 255};
   component->text_color = (Color){51, 51, 51, 255};
@@ -492,7 +492,7 @@ int tab_calculate_tab_width(TabComponent* component, int index) {
   }
 
   // 添加边距
-  int tab_width = text_width + 20;
+  int tab_width = text_width + 28;
 
   // 如果可关闭，添加关闭按钮宽度
   if (component->closable) {

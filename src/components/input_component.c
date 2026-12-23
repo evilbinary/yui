@@ -76,10 +76,12 @@ static int input_get_line_height(Layer* layer) {
 }
 
 static void input_get_padding(Layer* layer, int* top, int* right, int* bottom, int* left) {
-    const int k_default = 5;
+    const int k_pad_v = 5;
+    const int k_pad_h = 8;
 
     if (!layer) {
-        *top = *right = *bottom = *left = k_default;
+        *top = *bottom = k_pad_v;
+        *right = *left = k_pad_h;
         return;
     }
 
@@ -89,7 +91,8 @@ static void input_get_padding(Layer* layer, int* top, int* right, int* bottom, i
     *left = layer_padding_get(layer, 3);
 
     if (*top == 0 && *right == 0 && *bottom == 0 && *left == 0) {
-        *top = *right = *bottom = *left = k_default;
+        *top = *bottom = k_pad_v;
+        *right = *left = k_pad_h;
     }
 }
 
@@ -351,6 +354,13 @@ InputComponent* input_component_create_from_json(Layer* layer, cJSON* json_obj) 
     cJSON* style = cJSON_GetObjectItem(json_obj, "style");
     if (style) {
         input_component_apply_style(layer, style);
+    }
+    if (layer->radius <= 0) {
+        int has_radius = style && (cJSON_HasObjectItem(style, "radius") ||
+                                   cJSON_HasObjectItem(style, "borderRadius"));
+        if (!has_radius) {
+            layer->radius = 6;
+        }
     }
 
     return component;

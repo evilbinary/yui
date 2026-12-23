@@ -28,10 +28,10 @@ SelectComponent* select_component_create(Layer* layer) {
     component->selected_index = -1;
     component->expanded = 0;
     component->max_visible_items = 8;
-    component->item_height = 28;
+    component->item_height = 32;
     component->hover_index = -1;
     component->scroll_position = 0;
-    component->scrollbar_width = 12;
+    component->scrollbar_width = 8;
     component->is_dragging = 0;
     component->just_expanded = 0;
     component->placeholder_index = -1;
@@ -54,8 +54,8 @@ SelectComponent* select_component_create(Layer* layer) {
     
     // 默认样式
     component->border_width = 1;
-    component->border_radius = 4;
-    component->font_size = 14;  // 默认字体大小
+    component->border_radius = 6;
+    component->font_size = 13;  // 默认字体大小
     component->font = NULL;  // 字体稍后加载
     
     component->user_data = NULL;

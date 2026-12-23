@@ -96,12 +96,12 @@ ClockComponent* clock_component_create(Layer* layer) {
     component->hour_hand_length = 60;
     component->minute_hand_length = 80;
     component->second_hand_length = 90;
-    component->hand_width = 4;
-    component->center_radius = 5;
+    component->hand_width = 3;
+    component->center_radius = 4;
     component->border_width = 2;
     component->show_numbers = true;
     component->number_color = (Color){51, 51, 51, 255}; // #333
-    component->font_size = 14;
+    component->font_size = 12;
     component->smooth_second = false;
     component->smooth_second_angle = 0;
     

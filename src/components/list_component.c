@@ -264,7 +264,7 @@ ListComponent* list_component_create(Layer* layer) {
     if (!component) return NULL;
 
     component->layer = layer;
-    component->item_height = 30;
+    component->item_height = 32;
     component->spacing = 4;
     component->hovered_index = -1;
     component->pressed_index = -1;

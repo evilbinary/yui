@@ -54,7 +54,7 @@ LoadingComponent* loading_component_create(Layer* layer)
     component->variant = LOADING_VARIANT_SPINNER;
     component->color = (Color){33, 150, 243, 255};
     component->track_color = (Color){220, 220, 220, 255};
-    component->stroke_width = 4;
+    component->stroke_width = 3;
     component->speed = 1.0f;
 
     layer->component = component;

@@ -40,8 +40,8 @@ MenuComponent* menu_component_create(Layer* layer) {
     component->is_submenu = 0;
     component->expanded = 0;
     component->parent_menu = NULL;
-    component->item_height = 30;
-    component->min_width = 80;
+    component->item_height = 32;
+    component->min_width = 120;
     component->content_width = 0;
     component->show_arrow = 0;
     component->text_align = TEXT_ALIGN_CENTER;  // 默认居中对齐
@@ -956,10 +956,15 @@ void menu_component_render(Layer* layer) {
                 // 绘制菜单项背景（悬停且启用时高亮）
                 if (i == component->hovered_item && item->enabled) {
                     Color hover_bg = component->hover_color;
-                    if (layer->radius > 0) {
-                        backend_render_rounded_rect(&item_rect, hover_bg, 0);
+                    Rect hover_rect = {rect->x + 4, item_y + 1,
+                                       rect->w - 8, component->item_height - 2};
+                    int hover_radius = layer->radius > 0
+                                           ? (layer->radius > 6 ? 6 : layer->radius)
+                                           : 0;
+                    if (hover_radius > 0) {
+                        backend_render_rounded_rect(&hover_rect, hover_bg, hover_radius);
                     } else {
-                        backend_render_fill_rect(&item_rect, hover_bg);
+                        backend_render_fill_rect(&hover_rect, hover_bg);
                     }
                 }
                 
@@ -1083,7 +1088,7 @@ bool menu_component_show_popup(MenuComponent* component, int x, int y) {
     component->popup_layer->rect.h = menu_height;
     
     // 复制基本属性
-    component->popup_layer->radius = 4;  // 默认圆角
+    component->popup_layer->radius = 6;  // 默认圆角
     component->popup_layer->component = component;
     component->popup_layer->render = menu_component_render;
     component->popup_layer->handle_pointer_event = menu_component_handle_pointer_event;

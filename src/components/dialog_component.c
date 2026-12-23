@@ -107,10 +107,10 @@ DialogComponent* dialog_component_create(Layer* layer) {
     component->button_color = DEFAULT_BUTTON_COLOR;
     component->button_hover_color = DEFAULT_BUTTON_HOVER_COLOR;
     component->button_text_color = DEFAULT_BUTTON_TEXT_COLOR;
-    component->button_width = 80;
-    component->button_height = 35;
-    component->button_spacing = 20;
-    component->button_area_bottom = 50;
+    component->button_width = 88;
+    component->button_height = 34;
+    component->button_spacing = 12;
+    component->button_area_bottom = 48;
     
     // 模板图层不参与普通渲染，仅通过 popup 显示
     layer->component = component;
@@ -255,6 +255,7 @@ void dialog_component_add_button(DialogComponent* component, const char* text,
     button->user_data = user_data;
     button->is_default = is_default;
     button->is_cancel = is_cancel;
+    button->radius = 6;
     
     component->button_count++;
 }
@@ -513,7 +514,7 @@ static void dialog_parse_button_style(DialogButton* button, cJSON* style) {
 
 static int dialog_get_button_width(DialogComponent* component, int index) {
     if (!component || index < 0 || index >= component->button_count) {
-        return component ? component->button_width : 80;
+        return component ? component->button_width : 88;
     }
     DialogButton* button = &component->buttons[index];
     return button->width > 0 ? button->width : component->button_width;
@@ -521,7 +522,7 @@ static int dialog_get_button_width(DialogComponent* component, int index) {
 
 static int dialog_get_button_height(DialogComponent* component, int index) {
     if (!component || index < 0 || index >= component->button_count) {
-        return component ? component->button_height : 35;
+        return component ? component->button_height : 34;
     }
     DialogButton* button = &component->buttons[index];
     return button->height > 0 ? button->height : component->button_height;
@@ -584,7 +585,7 @@ static void dialog_get_close_button_rect(Layer* layer, Rect* out_rect) {
     out_rect->w = 24;
     out_rect->h = 24;
     out_rect->x = layer->rect.x + layer->rect.w - out_rect->w - 8;
-    out_rect->y = layer->rect.y + 8;
+    out_rect->y = layer->rect.y + 12;
 }
 
 static int dialog_point_in_close_button(DialogComponent* component, Layer* layer, int x, int y) {
@@ -653,10 +654,10 @@ static void dialog_clamp_to_window(Layer* layer) {
 static void dialog_get_message_area(DialogComponent* component, Layer* layer,
     int* message_top, int* message_area_height) {
     Rect* rect = &layer->rect;
-    int current_y = rect->y + 20;
+    int current_y = rect->y + 16;
 
     if (component && strlen(component->title) > 0) {
-        current_y += 40;
+        current_y += 34;
     }
 
     int top = current_y;
@@ -1112,7 +1113,7 @@ void dialog_component_render(Layer* layer) {
         }
     }
     
-    int current_y = rect->y + 20;
+    int current_y = rect->y + 16;
     
     // 绘制标题栏关闭按钮
     {
@@ -1159,7 +1160,7 @@ void dialog_component_render(Layer* layer) {
             backend_render_text_copy(title_texture, NULL, &title_rect);
             backend_render_text_destroy(title_texture);
         }
-        current_y += 40;
+        current_y += 34;
     }
     
     int message_top = 0;
