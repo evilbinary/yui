@@ -7,6 +7,7 @@
 typedef struct {
     Layer* layer;          // 关联的图层
     Layer* target_layer;   // 目标滚动图层
+    char target_id[128];   // 目标图层 id（可选）
     ScrollbarDirection direction;  // 滚动条方向
     int thickness;         // 滚动条厚度
     Color track_color;     // 轨道颜色

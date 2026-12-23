@@ -362,17 +362,30 @@ static void checkbox_render_switch(Layer* layer, CheckboxComponent* component, i
     int thumb_y = layer->rect.y + pad;
     Rect thumb = { thumb_x, thumb_y, thumb_d, thumb_d };
     Color thumb_color = { 255, 255, 255, is_disabled ? 200 : 255 };
+    if (track.r * 30 + track.g * 59 + track.b * 11 > 150 * 100) {
+        thumb_color = (Color){30, 30, 46, thumb_color.a};
+    }
     backend_render_rounded_rect(&thumb, thumb_color, thumb_d / 2);
 }
 
 static void checkbox_render_box(Layer* layer, CheckboxComponent* component, int is_disabled) {
+    int radius = layer->radius;
+    int max_radius = (layer->rect.w < layer->rect.h ? layer->rect.w : layer->rect.h) / 2;
+    if (radius > max_radius) radius = max_radius;
     if (component->checked) {
         Color fill = component->check_color;
         checkbox_dim_color(&fill, is_disabled);
-        backend_render_fill_rect_color(
-            &layer->rect, fill.r, fill.g, fill.b, fill.a);
+        if (radius > 0) {
+            backend_render_rounded_rect(&layer->rect, fill, radius);
+        } else {
+            backend_render_fill_rect_color(
+                &layer->rect, fill.r, fill.g, fill.b, fill.a);
+        }
 
-        Color tick = {255, 255, 255, is_disabled ? 200 : 255};
+        int lum = (fill.r * 30 + fill.g * 59 + fill.b * 11) / 100;
+        Color tick = lum > 160 ? (Color){30, 30, 46, 255}
+                               : (Color){255, 255, 255, 255};
+        if (is_disabled) tick.a = 200;
         checkbox_draw_tick(layer, tick);
     } else {
         Color bg_color = layer->bg_color;
@@ -381,10 +394,8 @@ static void checkbox_render_box(Layer* layer, CheckboxComponent* component, int 
             bg_color.a = (uint8_t)(bg_color.a * 0.6);
             checkbox_dim_color(&border_color, 1);
         }
-        backend_render_fill_rect_color(
-            &layer->rect, bg_color.r, bg_color.g, bg_color.b, bg_color.a);
-        backend_render_rect_color(
-            &layer->rect, border_color.r, border_color.g, border_color.b, border_color.a);
+        backend_render_rounded_rect_with_border(&layer->rect, bg_color, radius, 1,
+                                                border_color);
     }
 }
 

@@ -289,9 +289,11 @@ void sash_component_render(Layer* layer) {
         backend_render_fill_rect(&left_line, border_color);
 
         if (comp->show_dots) {
+            /* Horizontal sash: grip dots follows the long (x) axis. */
             for (int i = -1; i <= 1; i++) {
-                Rect dot = {center_x - dot_r, center_y + i * spacing - dot_r, dot_r * 2, dot_r * 2};
-                backend_render_fill_rect(&dot, dot_color);
+                Rect dot = {center_x + i * spacing - dot_r, center_y - dot_r,
+                            dot_r * 2, dot_r * 2};
+                backend_render_rounded_rect(&dot, dot_color, dot_r);
             }
         }
 
@@ -304,9 +306,11 @@ void sash_component_render(Layer* layer) {
         backend_render_fill_rect(&top_line, border_color);
 
         if (comp->show_dots) {
+            /* Vertical sash: grip dots follows the long (y) axis. */
             for (int i = -1; i <= 1; i++) {
-                Rect dot = {center_x + i * spacing - dot_r, center_y - dot_r, dot_r * 2, dot_r * 2};
-                backend_render_fill_rect(&dot, dot_color);
+                Rect dot = {center_x - dot_r, center_y + i * spacing - dot_r,
+                            dot_r * 2, dot_r * 2};
+                backend_render_rounded_rect(&dot, dot_color, dot_r);
             }
         }
 

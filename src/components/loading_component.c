@@ -194,7 +194,7 @@ static void loading_render_dots(LoadingComponent* component, Layer* layer, int c
             dot_radius * 2,
             dot_radius * 2
         };
-        backend_render_fill_rect(&dot, dot_color);
+        backend_render_rounded_rect(&dot, dot_color, dot_radius);
     }
 }
 

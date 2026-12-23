@@ -5,6 +5,10 @@
 
 #include <math.h>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 // 线性插值函数
 float lerp(float start, float end, float t) {
     // 参数t通常取值范围为[0.0, 1.0]

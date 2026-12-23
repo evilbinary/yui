@@ -12,6 +12,7 @@
 #include "focus.h"
 #include "log.h"
 #include "perf/perf.h"
+#include "components/tab_component.h"
 
 Layer* focused_layer = NULL;
 
@@ -491,9 +492,10 @@ Layer* parse_layer_from_json(Layer* layer,cJSON* json_obj, Layer* parent) {
   // 如果有定义任何字体属性，创建新的 Font 对象
   if (has_font_attrs) {
     layer->font = malloc(sizeof(Font));
+    memset(layer->font, 0, sizeof(Font));
     layer->font->default_font = NULL;
     
-    // 设置字体路径（优先级：直接属性 > style > 默认）
+    // 设置字体路径（优先级：直接属性 > style > 继承父级 > 默认）
     if (font && font->valuestring) {
       strncpy(layer->font->path, font->valuestring, YUI_MAX_PATH - 1);
       layer->font->path[YUI_MAX_PATH - 1] = '\0';
@@ -507,21 +509,25 @@ Layer* parse_layer_from_json(Layer* layer,cJSON* json_obj, Layer* parent) {
       strcpy(layer->font->path, "Roboto-Regular.ttf");
     }
     
-    // 设置字体大小（优先级：直接属性 > style > 默认）
+    // 设置字体大小（优先级：直接属性 > style > 继承父级 > 默认）
     if (fontSize) {
       layer->font->size = fontSize->valueint;
     } else if (styleFontSize) {
       layer->font->size = styleFontSize->valueint;
+    } else if (parent && parent->font && parent->font->size > 0) {
+      layer->font->size = parent->font->size;
     } else {
       layer->font->size = 16;  // 默认字体大小
     }
     
-    // 设置字体粗细（优先级：直接属性 > style > 默认）
+    // 设置字体粗细（优先级：直接属性 > style > 继承父级 > 默认）
     const char* weight_val = NULL;
     if (fontWeight && fontWeight->valuestring) {
       weight_val = fontWeight->valuestring;
     } else if (styleFontWeight && styleFontWeight->valuestring) {
       weight_val = styleFontWeight->valuestring;
+    } else if (parent && parent->font && parent->font->weight[0]) {
+      weight_val = parent->font->weight;
     } else {
       weight_val = "normal";  // 默认字体粗细
     }
@@ -1288,7 +1294,20 @@ void destroy_layer(Layer* layer) {
         free(layer->scrollbar_h);
         layer->scrollbar_h = NULL;
     }
-    
+
+    /* 组件析构可能销毁“非 children”的附属图层（如 Tab 的 content_layer），
+     * 其字体/资源继承自当前层；必须等析构完成后再释放这些共享对象，否则
+     * 子层销毁时会看到祖先字体已置空而重复释放。 */
+    if (layer->on_destroy) {
+        layer->on_destroy(layer);
+        layer->on_destroy = NULL;
+    } else {
+        const YuiComponentOps* ops = yui_type_get_ops(layer->type);
+        if (ops && ops->destroy) {
+            ops->destroy(layer);
+        }
+    }
+
     /* 主题改 fontSize 会给当前层拷一份 Font，子孙仍可能指向更上层同一块。
      * 销毁时沿祖先链判断共享，只比直接父层会误释放 launcher 根字体。 */
     if (layer->font) {
@@ -1320,16 +1339,6 @@ void destroy_layer(Layer* layer) {
         layer->assets = NULL;
     }
 
-    if (layer->on_destroy) {
-        layer->on_destroy(layer);
-        layer->on_destroy = NULL;
-    } else {
-        const YuiComponentOps* ops = yui_type_get_ops(layer->type);
-        if (ops && ops->destroy) {
-            ops->destroy(layer);
-        }
-    }
-
     layer_free_strings(layer);
     perf_layer_destroyed(layer);
     render_ctx_free(layer);
@@ -1354,6 +1363,18 @@ Layer* find_layer_by_id(Layer* root, const char* id) {
     if (root->sub) {
         Layer* result = find_layer_by_id(root->sub, id);
         if (result) return result;
+    }
+
+    // Tab 内容层挂在组件 tabs[] 中，不在 children 里；递归查找保证
+    // Connector/Sash 等按 id 解析端点时能找到页签内的图层。
+    if (root->type == TAB && root->component) {
+        TabComponent* tab = (TabComponent*)root->component;
+        for (int i = 0; i < tab->tab_count; i++) {
+            Layer* content = tab->tabs[i].content_layer;
+            if (!content) continue;
+            Layer* result = find_layer_by_id(content, id);
+            if (result) return result;
+        }
     }
 
     return NULL;

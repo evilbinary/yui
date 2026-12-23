@@ -1,6 +1,7 @@
 #include "../render.h"
 #include "../backend.h"
 #include "../layer_update.h"
+#include "../util.h"
 #include <stdlib.h>
 #include <string.h>
 #include "radiobox_component.h"
@@ -9,6 +10,34 @@
 #define MAX_GROUPS 10
 static RadioGroup groups[MAX_GROUPS] = {0};
 static int group_count = 0;
+
+static void radiobox_component_apply_style(Layer* layer, cJSON* style);
+
+static void radiobox_component_apply_style(Layer* layer, cJSON* style) {
+    if (!layer || !layer->component || !style || !cJSON_IsObject(style)) {
+        return;
+    }
+    RadioboxComponent* component = (RadioboxComponent*)layer->component;
+    cJSON* item = cJSON_GetObjectItem(style, "bgColor");
+    if (item && cJSON_IsString(item) && item->valuestring) {
+        parse_color(item->valuestring, &component->bg_color);
+    }
+    item = cJSON_GetObjectItem(style, "borderColor");
+    if (item && cJSON_IsString(item) && item->valuestring) {
+        parse_color(item->valuestring, &component->border_color);
+    }
+    item = cJSON_GetObjectItem(style, "dotColor");
+    if (!item) item = cJSON_GetObjectItem(style, "checkColor");
+    if (item && cJSON_IsString(item) && item->valuestring) {
+        parse_color(item->valuestring, &component->dot_color);
+    }
+    item = cJSON_GetObjectItem(style, "color");
+    if (!item) item = cJSON_GetObjectItem(style, "textColor");
+    if (item && cJSON_IsString(item) && item->valuestring) {
+        parse_color(item->valuestring, &layer->color);
+    }
+    mark_layer_dirty(layer, DIRTY_COLOR | DIRTY_TEXT);
+}
 
 static void radiobox_layer_destroy(Layer* layer) {
     if (!layer || !layer->component) {
@@ -31,20 +60,17 @@ RadioboxComponent* radiobox_component_create(Layer* layer, const char* group_id,
     
     memset(component, 0, sizeof(RadioboxComponent));
     component->layer = layer;
-    component->checked = default_checked;
-    
-    if(default_checked) {
-        radiobox_set_group_checked(component->group_id, component);
-    }
+    component->checked = 0;
     component->user_data = NULL;
     
-    // 设置组ID
+    // 设置组ID（必须在按组设置默认选中状态之前写入）
     if (group_id) {
         strncpy(component->group_id, group_id, sizeof(component->group_id) - 1);
+        component->group_id[sizeof(component->group_id) - 1] = '\0';
     } else {
         strcpy(component->group_id, "default");
     }
-    
+
     // 设置默认颜色
     component->bg_color = (Color){255, 255, 255, 255};         // 白色背景
     component->border_color = (Color){100, 149, 237, 255};     // 蓝色边框
@@ -53,6 +79,7 @@ RadioboxComponent* radiobox_component_create(Layer* layer, const char* group_id,
     // 设置组件指针和自定义渲染函数
     layer->component = component;
     layer->render = radiobox_component_render;
+    layer->set_style = radiobox_component_apply_style;
     
     // 绑定事件处理函数
     layer->handle_pointer_event = radiobox_component_handle_pointer_event;
@@ -63,6 +90,10 @@ RadioboxComponent* radiobox_component_create(Layer* layer, const char* group_id,
     
     // 将单选框添加到组中
     radiobox_add_to_group(component);
+
+    if (default_checked) {
+        radiobox_set_group_checked(component->group_id, component);
+    }
     
     return component;
 }
@@ -85,7 +116,14 @@ RadioboxComponent* radiobox_component_create_from_json(Layer* layer, cJSON* json
     }
     
     // 创建单选框组件
-    return radiobox_component_create(layer, group_id, default_checked);
+    RadioboxComponent* component = radiobox_component_create(layer, group_id, default_checked);
+    if (component) {
+        cJSON* style = cJSON_GetObjectItem(json_obj, "style");
+        if (style) {
+            radiobox_component_apply_style(layer, style);
+        }
+    }
+    return component;
 }
 
 // 销毁单选框组件
@@ -231,10 +269,11 @@ void radiobox_component_render(Layer* layer) {
     // 计算圆形的中心点和半径
     int center_x = layer->rect.x + layer->rect.w / 2;
     int center_y = layer->rect.y + layer->rect.h / 2;
-    int radius = (layer->rect.w < layer->rect.h ? layer->rect.w : layer->rect.h) / 2 - 2;
+    int size = layer->rect.w < layer->rect.h ? layer->rect.w : layer->rect.h;
+    int radius = size / 2;
+    if (radius < 3) radius = 3;
 
-    // 绘制圆形背景
-    // 由于backend没有直接绘制圆形的函数，我们使用圆角矩形来模拟
+    // 绘制圆形背景/边框（圆角矩形半径取半宽即为正圆）
     Rect circle_rect = {
         center_x - radius,
         center_y - radius,
@@ -248,44 +287,29 @@ void radiobox_component_render(Layer* layer) {
     Color dot_color = is_disabled ? get_disabled_color(component->dot_color) : component->dot_color;
     Color text_color = is_disabled ? get_disabled_color(layer->color) : layer->color;
 
-    backend_render_fill_rect_color(
-        &circle_rect,
-        bg_color.r,
-        bg_color.g,
-        bg_color.b,
-        bg_color.a
-    );
-
-    // 绘制圆形边框
-    backend_render_rect_color(
-        &circle_rect,
-        border_color.r,
-        border_color.g,
-        border_color.b,
-        border_color.a
-    );
+    int border_width = radius >= 7 ? 2 : 1;
+    backend_render_rounded_rect_with_border(&circle_rect, bg_color, radius,
+                                            border_width, border_color);
 
     // 如果选中，绘制内部圆点
     if (component->checked) {
-        int dot_radius = radius / 2;
+        int dot_radius = radius - border_width - 3;
+        if (dot_radius < 2) dot_radius = radius / 2;
+        if (dot_radius > radius - border_width - 1) {
+            dot_radius = radius - border_width - 1;
+        }
+        if (dot_radius < 1) dot_radius = 1;
         Rect dot_rect = {
             center_x - dot_radius,
             center_y - dot_radius,
             dot_radius * 2,
             dot_radius * 2
         };
-
-        backend_render_fill_rect_color(
-            &dot_rect,
-            dot_color.r,
-            dot_color.g,
-            dot_color.b,
-            dot_color.a
-        );
+        backend_render_rounded_rect(&dot_rect, dot_color, dot_radius);
     }
     // 绘制标签文本，使用layer->label和layer->color
     const char* label_text = layer_get_label(layer);
-    if (label_text[0] != '\0' && layer->font->default_font) {
+    if (label_text[0] != '\0' && layer->font && layer->font->default_font) {
         // 计算标签位置（在复选框右侧，垂直居中）
         int label_x = layer->rect.x + layer->rect.w + 5;  // 5像素间距
 

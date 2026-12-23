@@ -709,6 +709,42 @@ void theme_merge_style(ThemeRule* rule, Layer* layer) {
         }
     }
     
+    // 字体粗细
+    if (rule->font_weight[0]) {
+        if (!layer->font) {
+            if (layer->parent && layer->parent->font) {
+                layer->font = (Font*)malloc(sizeof(Font));
+                if (layer->font) {
+                    memcpy(layer->font, layer->parent->font, sizeof(Font));
+                    layer->font->default_font = NULL;
+                }
+            } else {
+                layer->font = (Font*)malloc(sizeof(Font));
+                if (layer->font) {
+                    memset(layer->font, 0, sizeof(Font));
+                    strcpy(layer->font->path, "Roboto-Regular.ttf");
+                    strcpy(layer->font->weight, "normal");
+                    layer->font->size = 16;
+                }
+            }
+        } else if (layer->parent && layer->parent->font == layer->font) {
+            Font* copy = (Font*)malloc(sizeof(Font));
+            if (copy) {
+                memcpy(copy, layer->font, sizeof(Font));
+                copy->default_font = NULL;
+                layer->font = copy;
+            }
+        }
+        if (layer->font &&
+            strcmp(layer->font->weight, rule->font_weight) != 0) {
+            strncpy(layer->font->weight, rule->font_weight,
+                    sizeof(layer->font->weight) - 1);
+            layer->font->weight[sizeof(layer->font->weight) - 1] = '\0';
+            layer->font->default_font = NULL;
+            mark_layer_dirty(layer, DIRTY_TEXT | DIRTY_LAYOUT);
+        }
+    }
+
     // 边框
     if (rule->border_width > 0 || rule->border_color.a > 0) {
         layer->border.width = rule->border_width;

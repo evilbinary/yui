@@ -1249,21 +1249,7 @@ void select_component_render(Layer* layer) {
     
     // 根据展开状态绘制不同方向的箭头
     if (component->expanded) {
-        // 向上箭头
-        for (int i = 0; i < arrow_size; i++) {
-            int bar_width = (i + 1) * 2;
-            if (bar_width > 12) bar_width = 12;
-            
-            Rect bar_rect = {
-                arrow_x + (12 - bar_width) / 2,
-                arrow_y + arrow_size - 1 - i,
-                bar_width,
-                1
-            };
-            backend_render_rect(&bar_rect, component->arrow_color);
-        }
-    } else {
-        // 向下箭头
+        // 向上箭头：底部宽、顶部窄
         for (int i = 0; i < arrow_size; i++) {
             int bar_width = (i + 1) * 2;
             if (bar_width > 12) bar_width = 12;
@@ -1271,6 +1257,20 @@ void select_component_render(Layer* layer) {
             Rect bar_rect = {
                 arrow_x + (12 - bar_width) / 2,
                 arrow_y + i,
+                bar_width,
+                1
+            };
+            backend_render_rect(&bar_rect, component->arrow_color);
+        }
+    } else {
+        // 向下箭头：顶部宽、底部窄
+        for (int i = 0; i < arrow_size; i++) {
+            int bar_width = (i + 1) * 2;
+            if (bar_width > 12) bar_width = 12;
+            
+            Rect bar_rect = {
+                arrow_x + (12 - bar_width) / 2,
+                arrow_y + arrow_size - 1 - i,
                 bar_width,
                 1
             };

@@ -1091,23 +1091,25 @@ void dialog_component_render(Layer* layer) {
     Layer* text_layer = component->layer ? component->layer : layer;
     Rect* rect = &layer->rect;
     
-    // 绘制背景
-    if (component->bg_color.a > 0) {
-        backend_render_fill_rect(rect, component->bg_color);
-    }
-    
-    // 绘制边框
-    if (component->border_color.a > 0) {
-        backend_render_rect_color(rect, component->border_color.r, 
-                                  component->border_color.g, 
-                                  component->border_color.b, 
-                                  component->border_color.a);
-    }
-    
-    // 绘制圆角
+    // 绘制背景与边框（有圆角时不能先画直角背景/直角边框，否则四角会残留）
     if (layer->radius > 0) {
-        backend_render_rounded_rect_with_border(rect, component->bg_color, layer->radius, 
-                                               1, component->border_color);
+        if (component->border_color.a > 0) {
+            backend_render_rounded_rect_with_border(rect, component->bg_color,
+                                                    layer->radius, 1,
+                                                    component->border_color);
+        } else if (component->bg_color.a > 0) {
+            backend_render_rounded_rect(rect, component->bg_color, layer->radius);
+        }
+    } else {
+        if (component->bg_color.a > 0) {
+            backend_render_fill_rect(rect, component->bg_color);
+        }
+        if (component->border_color.a > 0) {
+            backend_render_rect_color(rect, component->border_color.r,
+                                      component->border_color.g,
+                                      component->border_color.b,
+                                      component->border_color.a);
+        }
     }
     
     int current_y = rect->y + 20;

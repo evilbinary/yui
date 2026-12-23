@@ -257,23 +257,41 @@ static DFont* text_component_font_for_flags(TextComponent* component, uint32_t f
     return component->bold_font_cache ? component->bold_font_cache : font->default_font;
 }
 
+static int text_component_measure_ink_height(TextComponent* component) {
+    int height = 0;
+    if (!component || !component->layer || !component->layer->font ||
+        !component->layer->font->default_font) {
+        return 0;
+    }
+    Texture* temp_tex = backend_render_texture(
+        component->layer->font->default_font, "X", component->layer->color);
+    if (temp_tex) {
+        int temp_width = 0, temp_height = 0;
+        backend_query_texture(temp_tex, NULL, NULL, &temp_width, &temp_height);
+        height = temp_height / (yui_density > 0.0f ? yui_density : 1.0f);
+        backend_render_text_destroy(temp_tex);
+    }
+    return height;
+}
+
 static int text_component_get_line_height(TextComponent* component) {
     if (!component || !component->layer) return 20;
     if (component->line_height_valid && component->cached_line_height > 0) {
         return component->cached_line_height;
     }
-    int line_height = component->line_height > 0 ? component->line_height : 20;
-    if (component->layer->font && component->layer->font->default_font) {
-        Texture* temp_tex = backend_render_texture(component->layer->font->default_font, "X", component->layer->color);
-        if (temp_tex) {
-            int temp_width = 0, temp_height = 0;
-            backend_query_texture(temp_tex, NULL, NULL, &temp_width, &temp_height);
-            line_height = temp_height / yui_density;
-            backend_render_text_destroy(temp_tex);
-            component->cached_line_height = line_height;
-            component->line_height_valid = 1;
+    int line_height = component->line_height;
+    if (line_height <= 0) {
+        int font_size = 16;
+        if (component->layer->font && component->layer->font->size > 0) {
+            font_size = component->layer->font->size;
         }
+        /* ~1.33em line box: matches editor/readability instead of glyph ink
+         * height (which made 12/13px fonts overlap vertically). */
+        line_height = (font_size * 4 + 2) / 3;
+        if (line_height < 8) line_height = 8;
     }
+    component->cached_line_height = line_height;
+    component->line_height_valid = 1;
     return line_height;
 }
 
@@ -943,6 +961,14 @@ static void text_component_apply_theme_style(Layer* layer, cJSON* style) {
         component->line_height_valid = 0;
     }
 
+    cJSON* line_height = cJSON_GetObjectItem(style, "lineHeight");
+    if (line_height && cJSON_IsNumber(line_height)) {
+        component->line_height = line_height->valueint > 0
+                                     ? line_height->valueint
+                                     : 0;
+        component->line_height_valid = 0;
+    }
+
     cJSON* line_number_bg = cJSON_GetObjectItem(style, "lineNumberBgColor");
     if (line_number_bg && cJSON_IsString(line_number_bg)) {
         Color c;
@@ -1015,7 +1041,7 @@ TextComponent* text_component_create(Layer* layer) {
     component->cursor_color = (Color){0, 0, 0, 255};
     component->scroll_x = 0;
     component->scroll_y = 0;
-    component->line_height = 20;
+    component->line_height = 0;  /* 0 = auto from font size */
     component->multiline = 0;
     component->wrap = 1;
     component->editable = 1;  // 默认设置为可编辑状态
@@ -1144,6 +1170,13 @@ TextComponent* text_component_create_from_json(Layer* layer,cJSON* json_obj){
     }
     if (cJSON_HasObjectItem(json_obj, "syntaxColors")) {
         text_component_parse_syntax_colors(component, cJSON_GetObjectItem(json_obj, "syntaxColors"));
+    }
+    if (cJSON_HasObjectItem(json_obj, "lineHeight")) {
+        cJSON* lh = cJSON_GetObjectItem(json_obj, "lineHeight");
+        if (lh && cJSON_IsNumber(lh)) {
+            component->line_height = lh->valueint > 0 ? lh->valueint : 0;
+            component->line_height_valid = 0;
+        }
     }
 
     cJSON* style_obj = cJSON_GetObjectItem(json_obj, "style");
@@ -3250,7 +3283,11 @@ void text_component_render(Layer* layer) {
     component->syntax_config.default_color = layer->color;
     text_component_update_content_height(component);
     // 绘制背景
-    backend_render_fill_rect(&layer->rect, layer->bg_color);
+    if (layer->radius > 0) {
+        backend_render_rounded_rect(&layer->rect, layer->bg_color, layer->radius);
+    } else {
+        backend_render_fill_rect(&layer->rect, layer->bg_color);
+    }
     
     // 如果显示行号且为多行模式，绘制行号背景和行号
     if (component->show_line_numbers && component->multiline) {
@@ -3723,8 +3760,10 @@ void text_component_render(Layer* layer) {
             }
         } else {
             int line_height = text_component_get_line_height(component);
+            int ink_height = text_component_measure_ink_height(component);
+            if (ink_height <= 0) ink_height = line_height;
             int text_len = (int)strlen(component->layer->text);
-            int text_y = render_rect.y + (render_rect.h - line_height) / 2;
+            int text_y = render_rect.y + (render_rect.h - ink_height) / 2;
             text_component_render_text_segment(component, component->layer->text, 0, text_len,
                                                render_rect.x - component->scroll_x, text_y);
         }

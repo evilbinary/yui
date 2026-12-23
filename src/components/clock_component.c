@@ -8,6 +8,10 @@
 #include <time.h>
 #include <math.h>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 #define CLOCK_MAX_TICK 8
 static ClockComponent* s_clock_tick_list[CLOCK_MAX_TICK];
 static int s_clock_tick_n;
@@ -206,9 +210,16 @@ ClockComponent* clock_component_create_from_json(Layer* layer, cJSON* json_obj) 
     // 解析时钟特定属性
     cJSON* clockConfig = cJSON_GetObjectItem(json_obj, "clockConfig");
     if (clockConfig) {
+        int radius_set = 0;
+        int hour_set = 0;
+        int minute_set = 0;
+        int second_set = 0;
+        int center_set = 0;
+
         // 半径
         if (cJSON_HasObjectItem(clockConfig, "radius")) {
             component->radius = cJSON_GetObjectItem(clockConfig, "radius")->valueint;
+            radius_set = 1;
         }
         
         // 边框宽度
@@ -219,12 +230,15 @@ ClockComponent* clock_component_create_from_json(Layer* layer, cJSON* json_obj) 
         // 指针长度
         if (cJSON_HasObjectItem(clockConfig, "hourHandLength")) {
             component->hour_hand_length = cJSON_GetObjectItem(clockConfig, "hourHandLength")->valueint;
+            hour_set = 1;
         }
         if (cJSON_HasObjectItem(clockConfig, "minuteHandLength")) {
             component->minute_hand_length = cJSON_GetObjectItem(clockConfig, "minuteHandLength")->valueint;
+            minute_set = 1;
         }
         if (cJSON_HasObjectItem(clockConfig, "secondHandLength")) {
             component->second_hand_length = cJSON_GetObjectItem(clockConfig, "secondHandLength")->valueint;
+            second_set = 1;
         }
         
         // 指针宽度
@@ -235,6 +249,7 @@ ClockComponent* clock_component_create_from_json(Layer* layer, cJSON* json_obj) 
         // 中心圆半径
         if (cJSON_HasObjectItem(clockConfig, "centerRadius")) {
             component->center_radius = cJSON_GetObjectItem(clockConfig, "centerRadius")->valueint;
+            center_set = 1;
         }
         
         // 显示数字
@@ -274,9 +289,44 @@ ClockComponent* clock_component_create_from_json(Layer* layer, cJSON* json_obj) 
         if (cJSON_HasObjectItem(clockConfig, "numberColor")) {
             parse_color(cJSON_GetObjectItem(clockConfig, "numberColor")->valuestring, &component->number_color);
         }
+
+        /* Keep the default proportions when only the radius is overridden. */
+        if (radius_set) {
+            int r = component->radius;
+            if (r < 4) r = 4;
+            if (!hour_set) component->hour_hand_length = (r * 2) / 3;
+            if (!minute_set) component->minute_hand_length = (r * 8) / 9;
+            if (!second_set) component->second_hand_length = r;
+            if (!center_set) {
+                component->center_radius = r / 18;
+                if (component->center_radius < 1) component->center_radius = 1;
+            }
+        }
     }
     
     return component;
+}
+
+static void clock_draw_hand(int x0, int y0, int x1, int y1,
+                            Color color, int width) {
+    if (width < 1) width = 1;
+    float dx = (float)(x1 - x0);
+    float dy = (float)(y1 - y0);
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.001f) {
+        backend_render_line(x0, y0, x1, y1, color);
+        return;
+    }
+    float nx = -dy / len;
+    float ny = dx / len;
+    for (int i = 0; i < width; i++) {
+        float off = (float)i - (float)(width - 1) * 0.5f;
+        float oxf = nx * off;
+        float oyf = ny * off;
+        int ox = (int)(oxf >= 0.0f ? oxf + 0.5f : oxf - 0.5f);
+        int oy = (int)(oyf >= 0.0f ? oyf + 0.5f : oyf - 0.5f);
+        backend_render_line(x0 + ox, y0 + oy, x1 + ox, y1 + oy, color);
+    }
 }
 
 // 渲染时钟
@@ -338,17 +388,17 @@ void clock_component_render(Layer* layer) {
     // 绘制时针
     int hour_end_x = center_x + (int)(component->hour_hand_length * cos(hour_angle));
     int hour_end_y = center_y + (int)(component->hour_hand_length * sin(hour_angle));
-    backend_render_line(center_x, center_y, hour_end_x, hour_end_y, component->hour_hand_color);
+    clock_draw_hand(center_x, center_y, hour_end_x, hour_end_y, component->hour_hand_color, component->hand_width);
     
     // 绘制分针
     int minute_end_x = center_x + (int)(component->minute_hand_length * cos(minute_angle));
     int minute_end_y = center_y + (int)(component->minute_hand_length * sin(minute_angle));
-    backend_render_line(center_x, center_y, minute_end_x, minute_end_y, component->minute_hand_color);
+    clock_draw_hand(center_x, center_y, minute_end_x, minute_end_y, component->minute_hand_color, component->hand_width);
     
     // 绘制秒针
     int second_end_x = center_x + (int)(component->second_hand_length * cos(second_angle));
     int second_end_y = center_y + (int)(component->second_hand_length * sin(second_angle));
-    backend_render_line(center_x, center_y, second_end_x, second_end_y, component->second_hand_color);
+    clock_draw_hand(center_x, center_y, second_end_x, second_end_y, component->second_hand_color, component->hand_width);
     
     // 绘制中心圆
     Rect center_rect = {center_x - component->center_radius, center_y - component->center_radius,

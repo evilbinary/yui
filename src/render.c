@@ -849,7 +849,8 @@ void render_scrollbar(Layer* layer){
     int visible_height = layer->rect.h - layer->layout_manager->padding[0] - layer->layout_manager->padding[2];
     
     // 只有当内容高度超过可见高度时才显示滚动条
-    if (content_height > visible_height) {
+    if (layer->scrollbar && layer->scrollbar->visible &&
+        content_height > visible_height) {
         // 计算滚动条尺寸和位置
         int scrollbar_width = layer->scrollbar->thickness > 0 ? layer->scrollbar->thickness : 8;
         int scrollbar_height = (int)((float)visible_height / content_height * visible_height);
@@ -884,7 +885,8 @@ void render_vertical_scrollbar(Layer* layer) {
     }
     
     // 只有当内容高度超过可见高度时才显示滚动条
-    if (content_height > visible_height) {
+    if (layer->scrollbar_v && layer->scrollbar_v->visible &&
+        content_height > visible_height) {
         // 计算滚动条尺寸和位置
         int scrollbar_width = layer->scrollbar_v->thickness > 0 ? layer->scrollbar_v->thickness : 8;
         int scrollbar_height = (int)((float)visible_height / content_height * visible_height);
@@ -937,7 +939,8 @@ void render_horizontal_scrollbar(Layer* layer) {
     // 只有当内容宽度超过可见宽度时才显示滚动条
     // printf("DEBUG: Layer '%s' - rect.w=%d, visible_width=%d, content_width=%d, scrollable=%d\n", 
     //        layer->id, layer->rect.w, visible_width, content_width, layer->scrollable);
-    if (content_width > visible_width) {
+    if (layer->scrollbar_h && layer->scrollbar_h->visible &&
+        content_width > visible_width) {
         // printf("DEBUG: Content width exceeds visible width, showing horizontal scrollbar for layer '%s'\n", layer->id);
         // printf("DEBUG: About to calculate horizontal scrollbar metrics\n");
         // 计算滚动条尺寸和位置

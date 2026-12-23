@@ -186,31 +186,40 @@ static int utf8_char_count(const char* s) {
     return count;
 }
 
+static int menu_measure_text(Layer* layer, int font_size, const char* text) {
+    if (!text || !text[0]) return 0;
+    if (layer && layer->font && layer->font->default_font) {
+        int w = backend_measure_text_width(layer->font->default_font, text);
+        if (w > 0) return w;
+    }
+    if (font_size < 1) font_size = 14;
+    return (utf8_char_count(text) * font_size * 3 + 2) / 5;
+}
+
 // 根据内容自动计算菜单宽度
 static void menu_calculate_auto_width(MenuComponent* component) {
     if (!component || !component->layer) return;
 
     Layer* layer = component->layer;
-    int font_size = (layer->font) ? layer->font->size : 16;
+    int font_size = (layer->font && layer->font->size > 0) ? layer->font->size : 14;
     int max_width = 80;
 
-    // 估算标题文本宽度（按字符数，非字节数）
+    // 标题文本宽度
     if (layer->text && strlen(layer->text) > 0) {
-        int title_w = utf8_char_count(layer->text) * font_size + 48;
+        int title_w = menu_measure_text(layer, font_size, layer->text) + 48;
         if (title_w > max_width) max_width = title_w;
     }
 
-    // 估算每个菜单项的文本宽度
+    // 每个菜单项的文本宽度
     for (int i = 0; i < component->item_count; i++) {
         MenuItem* item = &component->items[i];
         if (item->separator) continue;
 
-        int item_w = utf8_char_count(item->text) * font_size;
+        int item_w = menu_measure_text(layer, font_size, item->text);
 
         // 快捷键宽度
-        int sc_len = strlen(item->shortcut);
-        if (sc_len > 0) {
-            item_w += 24 + (int)(sc_len * font_size * 0.6f);
+        if (item->shortcut[0] != '\0') {
+            item_w += 24 + menu_measure_text(layer, font_size, item->shortcut);
         }
 
         // 内边距: 12左 + 12右
@@ -224,6 +233,10 @@ static void menu_calculate_auto_width(MenuComponent* component) {
 
     if (max_width < component->min_width) {
         max_width = component->min_width;
+    }
+    /* JSON 明确写出的宽度作为最小宽度，避免被估算结果缩窄/撑破父容器。 */
+    if (layer->fixed_width > max_width) {
+        max_width = layer->fixed_width;
     }
 
     component->content_width = max_width;
@@ -269,6 +282,11 @@ MenuComponent* menu_component_create_from_json(Layer* layer, cJSON* json) {
     // 解析菜单项（递归支持子菜单）
     cJSON* items = cJSON_GetObjectItem(json, "items");
     parse_menu_items_from_json(component, items);
+
+    // 字体尚未由渲染初始化流程加载时，先加载当前层字体再做真实宽度测量
+    if (layer->font && !layer->font->default_font) {
+        load_all_fonts(layer);
+    }
 
     // 根据内容自动计算菜单宽度
     menu_calculate_auto_width(component);

@@ -105,10 +105,21 @@ static int terminal_draw_cb(struct tsm_screen* con, uint32_t id,
 
 static void terminal_write_line(TerminalComponent* comp, const char* text) {
     if (!comp || !comp->vte) return;
+    /* Program output should not be appended after an empty shell prompt. */
+    if (!comp->needs_prompt && comp->screen) {
+        unsigned int cx = tsm_screen_get_cursor_x(comp->screen);
+        unsigned int cy = tsm_screen_get_cursor_y(comp->screen);
+        if (cx == (unsigned int)strlen(comp->prompt_text)) {
+            tsm_screen_move_to(comp->screen, 0, cy);
+            tsm_screen_erase_cursor_to_end(comp->screen, false);
+        }
+    }
     if (text && text[0] != '\0') {
         tsm_vte_input(comp->vte, text, strlen(text));
     }
     tsm_vte_input(comp->vte, "\r\n", 2);
+    /* Keep the next input prompt visible after program output. */
+    comp->needs_prompt = 1;
 }
 
 static void terminal_redraw_input(TerminalComponent* comp) {
@@ -438,7 +449,12 @@ void terminal_component_render(Layer* layer) {
     TerminalComponent* comp = (TerminalComponent*)layer->component;
     if (!comp) return;
 
-    backend_render_fill_rect(&layer->rect, comp->output_bg_color);
+    if (layer->radius > 0) {
+        backend_render_rounded_rect(&layer->rect, comp->output_bg_color,
+                                    layer->radius);
+    } else {
+        backend_render_fill_rect(&layer->rect, comp->output_bg_color);
+    }
 
     if (!layer->font || !layer->font->default_font) {
         if (layer->font) load_all_fonts(layer);
@@ -454,6 +470,12 @@ void terminal_component_render(Layer* layer) {
 
     int desired_cell_width = (int)(comp->line_height * 0.6f);
     if (desired_cell_width < 1) desired_cell_width = 8;
+    if (layer->font && layer->font->default_font) {
+        int measured = (backend_measure_text_width(layer->font->default_font, "MMMM") + 2) / 4;
+        if (measured > 0 && measured < desired_cell_width) {
+            desired_cell_width = measured;
+        }
+    }
     if (comp->cell_width != desired_cell_width) {
         comp->cell_width = desired_cell_width;
     }
