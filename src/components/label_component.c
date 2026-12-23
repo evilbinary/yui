@@ -234,11 +234,22 @@ void label_component_render(Layer* layer) {
             backend_render_fill_rect(&layer->rect, layer->bg_color);
         }
     } else {
+        /* 只查找最近的“可见背景祖先”。若最近祖先使用半透明/毛玻璃/图片
+         * 背景，不能用更上层的不透明纯色去擦旧字（会在毛玻璃条上留下黑色
+         * 方块）；这些情况交给父层/整树重绘。 */
         Layer* p = layer->parent;
-        while (p && p->bg_color.a != 255) {
+        while (p) {
+            int has_visible_bg = p->bg_color.a > 0 || p->bg_gradient.enabled ||
+                                 p->backdrop_filter ||
+                                 (p->type == IMAGE && p->source && p->source[0]);
+            if (has_visible_bg) {
+                break;
+            }
             p = p->parent;
         }
-        if (p) {
+        if (p && p->bg_color.a == 255 && !p->bg_gradient.enabled &&
+            !p->backdrop_filter &&
+            !(p->type == IMAGE && p->source && p->source[0])) {
             /* 裁剪到 Label rect，按祖先“内容区圆角”填背景色：
              * 不填平祖先圆角、不盖住边框，且只填一次（圆角走缓存 blit）。 */
             int bw = layer_border_visible(&p->border) ? p->border.width : 0;
@@ -253,10 +264,7 @@ void label_component_render(Layer* layer) {
             if (inner.w > 0 && inner.h > 0) {
                 Rect prev_clip;
                 if (render_clip_push(&layer->rect, &prev_clip)) {
-                    if (p->bg_gradient.enabled) {
-                        /* 渐变背景需完整重绘，纯色走下面的轻量填充 */
-                        render_layer_background(p, NULL);
-                    } else if (r > 0) {
+                    if (r > 0) {
                         backend_render_rounded_rect(&inner, p->bg_color, r);
                     } else {
                         backend_render_fill_rect(&inner, p->bg_color);
