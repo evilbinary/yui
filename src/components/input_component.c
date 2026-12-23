@@ -76,7 +76,7 @@ static int input_get_line_height(Layer* layer) {
 }
 
 static void input_get_padding(Layer* layer, int* top, int* right, int* bottom, int* left) {
-    const int k_pad_v = 5;
+    const int k_pad_v = 4;
     const int k_pad_h = 8;
 
     if (!layer) {
@@ -318,6 +318,10 @@ InputComponent* input_component_create(Layer* layer) {
 // 从JSON创建复选框组件
 InputComponent* input_component_create_from_json(Layer* layer, cJSON* json_obj) {
     InputComponent* component = input_component_create(layer);
+    if (layer) {
+        if (layer->rect.w <= 0) layer->rect.w = 160;
+        if (layer->rect.h <= 0) layer->rect.h = 26;
+    }
     
     // 解析placeholder属性
     if (cJSON_HasObjectItem(json_obj, "placeholder")) {

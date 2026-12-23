@@ -40,7 +40,7 @@ MenuComponent* menu_component_create(Layer* layer) {
     component->is_submenu = 0;
     component->expanded = 0;
     component->parent_menu = NULL;
-    component->item_height = 32;
+    component->item_height = 26;
     component->min_width = 120;
     component->content_width = 0;
     component->show_arrow = 0;

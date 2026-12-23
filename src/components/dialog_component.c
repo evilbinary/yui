@@ -108,9 +108,9 @@ DialogComponent* dialog_component_create(Layer* layer) {
     component->button_hover_color = DEFAULT_BUTTON_HOVER_COLOR;
     component->button_text_color = DEFAULT_BUTTON_TEXT_COLOR;
     component->button_width = 88;
-    component->button_height = 34;
+    component->button_height = 26;
     component->button_spacing = 12;
-    component->button_area_bottom = 48;
+    component->button_area_bottom = 40;
     
     // 模板图层不参与普通渲染，仅通过 popup 显示
     layer->component = component;
@@ -522,7 +522,7 @@ static int dialog_get_button_width(DialogComponent* component, int index) {
 
 static int dialog_get_button_height(DialogComponent* component, int index) {
     if (!component || index < 0 || index >= component->button_count) {
-        return component ? component->button_height : 34;
+        return component ? component->button_height : 26;
     }
     DialogButton* button = &component->buttons[index];
     return button->height > 0 ? button->height : component->button_height;

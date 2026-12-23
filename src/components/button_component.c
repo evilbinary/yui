@@ -185,6 +185,8 @@ ButtonComponent* button_component_create_from_json(Layer* layer, cJSON* json_obj
     if (!layer) {
         return NULL;
     }
+    if (layer->rect.w <= 0) layer->rect.w = 88;
+    if (layer->rect.h <= 0) layer->rect.h = 26;
     
     ButtonComponent* component = (ButtonComponent*)malloc(sizeof(ButtonComponent));
     if (!component) {

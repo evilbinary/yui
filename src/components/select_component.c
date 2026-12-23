@@ -28,7 +28,7 @@ SelectComponent* select_component_create(Layer* layer) {
     component->selected_index = -1;
     component->expanded = 0;
     component->max_visible_items = 8;
-    component->item_height = 32;
+    component->item_height = 26;
     component->hover_index = -1;
     component->scroll_position = 0;
     component->scrollbar_width = 8;
@@ -246,6 +246,8 @@ SelectComponent* select_component_create_from_json(Layer* layer, cJSON* json_obj
     
     SelectComponent* component = select_component_create(layer);
     if (!component) return NULL;
+    if (layer->rect.w <= 0) layer->rect.w = 160;
+    if (layer->rect.h <= 0) layer->rect.h = 26;
     
     // 解析 Select 特定属性
     // 优先从 selectConfig 读取配置（向后兼容）

@@ -107,7 +107,7 @@ static void pagination_layout(PaginationComponent* component, PaginationLayout* 
     if (!component || !component->layer) return;
 
     Layer* layer = component->layer;
-    int item = component->item_size > 0 ? component->item_size : 28;
+    int item = component->item_size > 0 ? component->item_size : 26;
     if (component->mode == PAGINATION_MODE_MINI && item > 22) item = 22;
     int spacing = PAGINATION_SPACING;
     int x = layer->rect.x;
@@ -532,7 +532,7 @@ PaginationComponent* pagination_component_create(Layer* layer) {
     component->button_bg_color = (Color){49, 50, 68, 255};
     component->button_hover_color = (Color){69, 71, 90, 255};
     component->font_size = 12;
-    component->item_size = 28;
+    component->item_size = 26;
     component->border_radius = 6;
 
     layer->component = component;

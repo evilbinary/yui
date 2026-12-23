@@ -58,7 +58,7 @@ TreeViewComponent* treeview_component_create(Layer* layer) {
     component->root_nodes = NULL;
     component->root_count = 0;
     component->selected_node = NULL;
-    component->item_height = 28;
+    component->item_height = 26;
     component->indent_width = 16;
     component->font_size = 13; // 默认字体大小
     component->text_color = (Color){205, 214, 244, 255};  // Catppuccin 文本色

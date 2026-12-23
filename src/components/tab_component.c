@@ -92,7 +92,7 @@ TabComponent* tab_component_create(Layer* layer) {
   component->tabs = NULL;
   component->tab_count = 0;
   component->active_tab = -1;
-  component->tab_height = 34;
+  component->tab_height = 26;
   component->tab_color = (Color){240, 240, 240, 255};
   component->active_tab_color = (Color){255, 255, 255, 255};
   component->text_color = (Color){51, 51, 51, 255};
