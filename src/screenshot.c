@@ -6,6 +6,7 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#include <sys/stat.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -54,6 +55,24 @@ int screenshot_mkdir_for_file(const char* path) {
     if (dir[0] == '\0') {
         return 0;
     }
+
+    /* 已存在的目录（如挂载卷）在部分 VFS 上 mkdir 会返回 EINVAL 而非
+     * EEXIST，先判断目录是否已经存在。 */
+#ifdef _WIN32
+    {
+        struct _stat st;
+        if (_stat(dir, &st) == 0 && (st.st_mode & _S_IFDIR)) {
+            return 0;
+        }
+    }
+#else
+    {
+        struct stat st;
+        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
+            return 0;
+        }
+    }
+#endif
 
     for (char* p = dir + 1; *p; p++) {
         if (*p == '/' || *p == '\\') {

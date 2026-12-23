@@ -625,6 +625,7 @@ typedef struct Layer {
     int radius; // 圆角半径
     int padding[4]; // style.padding: top, right, bottom, left
     char* source; /* 资源路径（IMAGE 等使用；按需分配，destroy 时释放） */
+    cJSON* inline_style; /* JSON 本地 style 深拷贝：主题/焦点状态重套后仍覆盖主题 */
     Texture* texture;
     Layer** children;
     int child_count;

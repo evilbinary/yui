@@ -1190,15 +1190,18 @@ Layer* parse_layer_from_json(Layer* layer,cJSON* json_obj, Layer* parent) {
   }
 
   // 应用主题样式（在解析完所有属性后，但在返回前）
+  if (style && cJSON_IsObject(style)) {
+    cJSON_Delete(layer->inline_style);
+    layer->inline_style = cJSON_Duplicate(style, 1);
+  }
   Theme* current_theme = theme_manager_get_current();
   if (current_theme) {
     const char* type_name = yui_type_name(layer->type);
     theme_apply_to_layer(current_theme, layer, layer->id, type_name);
   }
-
-  // 组件 JSON 的 style 在主题之后再次应用，确保本地配置覆盖主题
-  if (style && cJSON_IsObject(style) && layer->set_style) {
-    layer->set_style(layer, style);
+  /* 本地 JSON style 始终覆盖主题（通用属性 + 组件 set_style）。 */
+  if (layer->inline_style) {
+    theme_apply_component_style(layer, layer->inline_style);
   }
 
   return layer;
@@ -1260,6 +1263,10 @@ void destroy_layer(Layer* layer) {
         }
         free(layer->data);
         layer->data = NULL;
+    }
+    if (layer->inline_style) {
+        cJSON_Delete(layer->inline_style);
+        layer->inline_style = NULL;
     }
     
     // 销毁布局管理器

@@ -32,6 +32,8 @@ typedef struct {
     float scale;             /* = stbtt_ScaleForPixelHeight(size * density) */
     int size;                /* 逻辑像素大小 */
     int owns_data;           /* 1=free 时释放 data，0=不释放（外部管理） */
+    int bold;                /* 1=synthetic embolden (weight contains bold/heavy) */
+    int light;               /* 1=synthetic lighter alpha (weight contains light/thin) */
 } EmbedFont;
 
 typedef struct {
@@ -272,12 +274,30 @@ static int embed_utf8_next(const char** cursor, int* cp) {
     return 1;
 }
 
+static int embed_weight_contains(const char* weight, const char* needle) {
+    size_t n;
+    if (!weight || !needle) return 0;
+    n = strlen(needle);
+    if (n == 0) return 0;
+    for (; *weight; weight++) {
+        size_t i;
+        for (i = 0; i < n; i++) {
+            char a = weight[i];
+            char b = needle[i];
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+            if (a != b) break;
+        }
+        if (i == n) return 1;
+    }
+    return 0;
+}
+
 /* ====================== 字体加载 ====================== */
 DFont* embed_font_load_from_memory(const void* data, size_t data_size, int size, const char* weight) {
     EmbedFont* ef;
     DFont* font;
     int offset;
-    (void)weight;
     if (!data || data_size == 0 || size <= 0) return NULL;
 
     offset = stbtt_GetFontOffsetForIndex((const unsigned char*)data, 0);
@@ -294,6 +314,15 @@ DFont* embed_font_load_from_memory(const void* data, size_t data_size, int size,
     ef->size = size;
     ef->scale = stbtt_ScaleForPixelHeight(&ef->info, (float)size * embed_density());
     ef->owns_data = 0;
+    if (weight && (embed_weight_contains(weight, "bold") ||
+                   embed_weight_contains(weight, "heavy") ||
+                   embed_weight_contains(weight, "black") ||
+                   embed_weight_contains(weight, "medium"))) {
+        ef->bold = 1;
+    } else if (weight && (embed_weight_contains(weight, "light") ||
+                          embed_weight_contains(weight, "thin"))) {
+        ef->light = 1;
+    }
 
     font = (DFont*)calloc(1, sizeof(DFont));
     if (!font) { free(ef); return NULL; }
@@ -395,6 +424,9 @@ static int embed_measure_bounds(EmbedFont* ef, const char* text,
     if (!has_glyph) return 0;
     if (max_x - min_x <= 0 || max_y - min_y <= 0) return 0;
     *out_w = max_x - min_x;
+    if (ef->bold) {
+        (*out_w)++;  /* 合成粗体右侧多占 1 像素，避免最后一个字形被裁切 */
+    }
     *out_h = max_y - min_y;
     if (out_min_x) *out_min_x = min_x;
     if (out_min_y) *out_min_y = min_y;
@@ -449,11 +481,24 @@ Texture* embed_font_render_nocache(DFont* font, const char* text, Color color) {
                     if (px < 0 || py < 0 || px >= w || py >= h) continue;
                     alpha = glyph_bitmap[gy * gw + gx];
                     if (alpha == 0) continue;
+                    if (ef->light) {
+                        alpha = (unsigned char)((alpha * 3) / 4);
+                    }
                     dst_index = ((size_t)py * (size_t)w + (size_t)px) * 4;
                     bitmap[dst_index + 0] = color.r;
                     bitmap[dst_index + 1] = color.g;
                     bitmap[dst_index + 2] = color.b;
                     bitmap[dst_index + 3] = (unsigned char)((alpha * color.a) / 255);
+                    if (ef->bold && px + 1 < w) {
+                        size_t nidx = dst_index + 4;
+                        unsigned char na = (unsigned char)((alpha * color.a) / 255);
+                        if (bitmap[nidx + 3] < na) {
+                            bitmap[nidx + 0] = color.r;
+                            bitmap[nidx + 1] = color.g;
+                            bitmap[nidx + 2] = color.b;
+                            bitmap[nidx + 3] = na;
+                        }
+                    }
                 }
             }
         }

@@ -741,6 +741,10 @@ void tab_component_render(Layer* layer) {
           }
         }
         
+        /* 父层渲染会重画内容区底色，活动内容层必须随之重绘；它不在
+         * layer->children 里，DIRTY 模式下需显式标脏，避免内容被跳过。 */
+        active_content->dirty_flags |= DIRTY_ALL;
+
         render_layer(active_content);
         
         active_content->rect.x = original_x;

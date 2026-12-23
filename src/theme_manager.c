@@ -273,6 +273,10 @@ void theme_manager_apply_to_layer(Layer* layer, const char* id, const char* type
     
     // 应用主题
     theme_apply_to_layer(current_theme, layer, id, type);
+    // 本地 JSON style 覆盖主题规则；聚焦/状态变化重套主题后同样保持本地样式。
+    if (layer->inline_style) {
+        theme_apply_component_style(layer, layer->inline_style);
+    }
 }
 
 // 递归应用主题到图层树

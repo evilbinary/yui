@@ -64,7 +64,28 @@ static int terminal_draw_cb(struct tsm_screen* con, uint32_t id,
 
     /* Render character if there is one */
     if (len > 0 && ch[0] != 0 && ch[0] != ' ') {
-                Texture* tex = render_text(comp->layer, ch, fg);
+        char utf8[32];
+        int u8len = 0;
+        for (size_t ci = 0; ci < len && u8len < 28; ci++) {
+            uint32_t cp = ch[ci];
+            if (cp < 0x80) {
+                utf8[u8len++] = (char)cp;
+            } else if (cp < 0x800) {
+                utf8[u8len++] = (char)(0xC0 | (cp >> 6));
+                utf8[u8len++] = (char)(0x80 | (cp & 0x3F));
+            } else if (cp < 0x10000) {
+                utf8[u8len++] = (char)(0xE0 | (cp >> 12));
+                utf8[u8len++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+                utf8[u8len++] = (char)(0x80 | (cp & 0x3F));
+            } else {
+                utf8[u8len++] = (char)(0xF0 | (cp >> 18));
+                utf8[u8len++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+                utf8[u8len++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+                utf8[u8len++] = (char)(0x80 | (cp & 0x3F));
+            }
+        }
+        utf8[u8len] = '\0';
+        Texture* tex = render_text(comp->layer, utf8, fg);
         if (tex) {
             int tw, th;
             backend_query_texture(tex, NULL, NULL, &tw, &th);
