@@ -383,6 +383,7 @@ int embed_font_measure_text(DFont* font, const char* text) {
         if (cp == '\n') continue;
         stbtt_GetCodepointHMetrics(&ef->info, cp, &advance, &lsb);
         pen_x += (int)(advance * ef->scale);
+        if (ef->bold) pen_x += 1;
     }
     return (int)((float)pen_x / embed_density() + 0.5f);
 }
@@ -420,6 +421,7 @@ static int embed_measure_bounds(EmbedFont* ef, const char* text,
             if (gy1 > max_y) max_y = gy1;
         }
         pen_x += (int)(advance * ef->scale);
+        if (ef->bold) pen_x += 1;
     }
     if (!has_glyph) return 0;
     if (max_x - min_x <= 0 || max_y - min_y <= 0) return 0;
@@ -503,6 +505,7 @@ Texture* embed_font_render_nocache(DFont* font, const char* text, Color color) {
             }
         }
         pen_x += (int)(advance * ef->scale);
+        if (ef->bold) pen_x += 1;
     }
 
     et = (EmbedTexture*)calloc(1, sizeof(EmbedTexture));

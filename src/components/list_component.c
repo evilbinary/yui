@@ -12,11 +12,23 @@
 #define YUI_LIST_DIAG 0
 #include <string.h>
 
+#define LIST_DEFAULT_PADDING 4
+
 static int list_get_padding(const Layer* layer, int index) {
-    if (layer && layer->layout_manager) {
-        return layer->layout_manager->padding[index];
+    if (!layer || index < 0 || index > 3) {
+        return LIST_DEFAULT_PADDING;
     }
-    return 0;
+    int configured = 0;
+    for (int i = 0; i < 4; i++) {
+        if (layer_padding_get(layer, i) != 0) {
+            configured = 1;
+            break;
+        }
+    }
+    if (!configured) {
+        return LIST_DEFAULT_PADDING;
+    }
+    return layer_padding_get(layer, index);
 }
 
 static int list_get_spacing(ListComponent* component) {
@@ -446,17 +458,30 @@ void list_component_render(Layer* layer) {
     list_sync_item_metrics(component);
     list_component_update_content_size(component);
 
-    Rect prev_clip;
-    if (!render_clip_push(&layer->rect, &prev_clip)) {
-        return;
-    }
-
     if (layer->bg_color.a > 0) {
         if (layer->radius > 0) {
             backend_render_rounded_rect(&layer->rect, layer->bg_color, layer->radius);
         } else {
             backend_render_fill_rect(&layer->rect, layer->bg_color);
         }
+    }
+
+    int padding_top = list_get_padding(layer, 0);
+    int padding_right = list_get_padding(layer, 1);
+    int padding_bottom = list_get_padding(layer, 2);
+    int padding_left = list_get_padding(layer, 3);
+    Rect content_rect = {
+        layer->rect.x + padding_left,
+        layer->rect.y + padding_top,
+        layer->rect.w - padding_left - padding_right,
+        layer->rect.h - padding_top - padding_bottom
+    };
+    if (content_rect.w < 1 || content_rect.h < 1) {
+        return;
+    }
+    Rect prev_clip;
+    if (!render_clip_push(&content_rect, &prev_clip)) {
+        return;
     }
 
     int count = list_component_get_item_count(component);
@@ -589,11 +614,9 @@ void list_component_handle_scroll_event(Layer* layer, int scroll_delta) {
 static int list_can_vertical_pan(const Layer* layer) {
     if (!layer) return 0;
 
-    int visible_height = layer->rect.h;
-    if (layer->layout_manager) {
-        visible_height -= layer->layout_manager->padding[0] + layer->layout_manager->padding[2];
-    }
-    return layer->content_height > visible_height;
+    int padding_top = list_get_padding(layer, 0);
+    int padding_bottom = list_get_padding(layer, 2);
+    return layer->content_height > layer->rect.h - padding_top - padding_bottom;
 }
 
 /* 把聚焦项滚动到可见区域 */
@@ -607,8 +630,8 @@ static void list_ensure_index_visible(ListComponent* component, int index) {
     list_component_update_content_size(component);
     list_get_item_rect(component, index, &item_rect);
 
-    top = layer->rect.y;
-    bottom = layer->rect.y + layer->rect.h;
+    top = layer->rect.y + list_get_padding(layer, 0);
+    bottom = layer->rect.y + layer->rect.h - list_get_padding(layer, 2);
     /* layout_scroll_vertical 的 delta 为“内容下移量”：正数使内容下移（显示上方），
      * 负数使内容上移（显示下方），与 scroll_offset 反向。 */
     if (item_rect.y < top) {

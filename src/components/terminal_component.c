@@ -28,42 +28,120 @@ static void terminal_write_cb(struct tsm_vte* vte, const char* u8,
     tsm_vte_input(comp->vte, u8, len);
 }
 
+typedef struct {
+    TerminalComponent* comp;
+    Layer* layer;
+    int base_x;
+    int base_y;
+    int row;
+    int next_col;
+    int seg_col;
+    Color seg_color;
+    int seg_valid;
+    char buf[2048];
+    int buf_len;
+} TerminalDrawContext;
+
+static int terminal_color_equal(Color a, Color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static void terminal_flush_segment(TerminalDrawContext* ctx) {
+    if (!ctx || !ctx->seg_valid || ctx->buf_len <= 0) {
+        if (ctx) {
+            ctx->buf_len = 0;
+            ctx->seg_valid = 0;
+        }
+        return;
+    }
+    ctx->buf[ctx->buf_len] = '\0';
+    Texture* tex = render_text(ctx->layer, ctx->buf, ctx->seg_color);
+    if (tex) {
+        int tw = 0, th = 0;
+        backend_query_texture(tex, NULL, NULL, &tw, &th);
+        int dst_w = tw / yui_density;
+        int dst_h = th / yui_density;
+        int dst_x = ctx->base_x + ctx->seg_col * ctx->comp->cell_width;
+        int dst_y = ctx->base_y + ctx->row * ctx->comp->line_height +
+                    (ctx->comp->line_height - dst_h) / 2;
+        Rect dst = {dst_x, dst_y, dst_w, dst_h};
+        backend_render_text_copy(tex, NULL, &dst);
+        backend_render_text_destroy(tex);
+    }
+    ctx->buf_len = 0;
+    ctx->seg_valid = 0;
+}
+
+static void terminal_append_space(TerminalDrawContext* ctx, int count) {
+    while (count-- > 0) {
+        if (ctx->buf_len >= (int)sizeof(ctx->buf) - 1) {
+            terminal_flush_segment(ctx);
+            if (!ctx->seg_valid) {
+                return;
+            }
+        }
+        ctx->buf[ctx->buf_len++] = ' ';
+    }
+}
+
 static int terminal_draw_cb(struct tsm_screen* con, uint32_t id,
                              const uint32_t* ch, size_t len,
                              unsigned int width, unsigned int posx,
                              unsigned int posy,
                              const struct tsm_screen_attr* attr,
                              tsm_age_t age, void* data) {
-    TerminalComponent* comp = (TerminalComponent*)data;
-    if (!comp) return 0;
+    TerminalDrawContext* ctx = (TerminalDrawContext*)data;
+    (void)con;
+    (void)id;
+    (void)age;
+    if (!ctx || !ctx->comp) return 0;
 
-    int x = comp->layer->rect.x + comp->input_padding +
-            (int)posx * comp->cell_width;
-    int y = comp->layer->rect.y + comp->input_padding +
-            (int)posy * comp->line_height;
-    int cell_w = (int)width * comp->cell_width;
+    TerminalComponent* comp = ctx->comp;
+    int width_cols = (int)width;
+    if (width_cols < 1) width_cols = 1;
+    int x = ctx->base_x + (int)posx * comp->cell_width;
+    int y = ctx->base_y + (int)posy * comp->line_height;
+    int cell_w = width_cols * comp->cell_width;
 
     unsigned int cy = tsm_screen_get_cursor_y(comp->screen);
     Color fg = comp->output_color;
     Color bg = comp->output_bg_color;
-
     if ((unsigned int)posy == cy) {
         if ((unsigned int)posx < strlen(comp->prompt_text))
             fg = comp->prompt_color;
         else
             fg = comp->input_color;
     }
-
     if (attr->inverse) {
-        Color tmp = fg; fg = bg; bg = tmp;
+        Color tmp = fg;
+        fg = bg;
+        bg = tmp;
     }
 
-    /* Fill background for this cell */
-    Rect bg_rect = { x, y, cell_w, comp->line_height };
+    /* Cell backgrounds are still painted per cell so inverse/cursor cells
+     * keep their highlight.  Glyphs are batched per contiguous same-colour
+     * segment and drawn as strings, which preserves one baseline per line
+     * instead of centering each glyph independently. */
+    Rect bg_rect = {x, y, cell_w, comp->line_height};
     backend_render_fill_rect(&bg_rect, bg);
 
-    /* Render character if there is one */
-    if (len > 0 && ch[0] != 0 && ch[0] != ' ') {
+    if (ctx->seg_valid &&
+        ((int)posy != ctx->row || (int)posx != ctx->next_col ||
+         !terminal_color_equal(ctx->seg_color, fg))) {
+        terminal_flush_segment(ctx);
+    }
+    if (!ctx->seg_valid) {
+        ctx->row = (int)posy;
+        ctx->seg_col = (int)posx;
+        ctx->next_col = (int)posx;
+        ctx->seg_color = fg;
+        ctx->seg_valid = 1;
+        ctx->buf_len = 0;
+    }
+
+    if (attr->inverse || len == 0 || ch[0] == 0 || ch[0] == ' ') {
+        terminal_append_space(ctx, width_cols);
+    } else {
         char utf8[32];
         int u8len = 0;
         for (size_t ci = 0; ci < len && u8len < 28; ci++) {
@@ -85,21 +163,16 @@ static int terminal_draw_cb(struct tsm_screen* con, uint32_t id,
             }
         }
         utf8[u8len] = '\0';
-        Texture* tex = render_text(comp->layer, utf8, fg);
-        if (tex) {
-            int tw, th;
-            backend_query_texture(tex, NULL, NULL, &tw, &th);
-            int dst_w = tw / yui_density;
-            int dst_h = th / yui_density;
-            int dst_x = x;
-            int dst_y = y + (comp->line_height - dst_h) / 2;
-            if (width <= 1 && dst_w > cell_w) dst_w = cell_w;
-            Rect dst = { dst_x, dst_y, dst_w, dst_h };
-            backend_render_text_copy(tex, NULL, &dst);
-            backend_render_text_destroy(tex);
+        if (ctx->buf_len + u8len >= (int)sizeof(ctx->buf) - 1) {
+            terminal_flush_segment(ctx);
         }
+        if (ctx->seg_valid) {
+            memcpy(ctx->buf + ctx->buf_len, utf8, (size_t)u8len);
+            ctx->buf_len += u8len;
+        }
+        terminal_append_space(ctx, width_cols - 1);
     }
-
+    ctx->next_col = (int)posx + width_cols;
     return 0;
 }
 
@@ -518,7 +591,14 @@ void terminal_component_render(Layer* layer) {
     if (comp->screen) {
         Rect out_prev;
         if (render_clip_push(&out_rect, &out_prev)) {
-            tsm_screen_draw(comp->screen, terminal_draw_cb, comp);
+            TerminalDrawContext ctx;
+            memset(&ctx, 0, sizeof(ctx));
+            ctx.comp = comp;
+            ctx.layer = layer;
+            ctx.base_x = out_x;
+            ctx.base_y = out_y;
+            tsm_screen_draw(comp->screen, terminal_draw_cb, &ctx);
+            terminal_flush_segment(&ctx);
             render_clip_pop(&out_prev);
         }
     }

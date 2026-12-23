@@ -10,6 +10,37 @@
 
 static void treeview_component_apply_theme_style(Layer* layer, cJSON* style);
 
+#define TREEVIEW_DEFAULT_PADDING 4
+
+static void treeview_get_padding(const Layer* layer, int* top, int* right,
+                                 int* bottom, int* left) {
+    int p[4] = {0, 0, 0, 0};
+    int configured = 0;
+    if (layer) {
+        for (int i = 0; i < 4; i++) {
+            p[i] = layer_padding_get(layer, i);
+            if (p[i] != 0) configured = 1;
+        }
+    }
+    if (!configured) {
+        p[0] = p[1] = p[2] = p[3] = TREEVIEW_DEFAULT_PADDING;
+    }
+    if (top) *top = p[0];
+    if (right) *right = p[1];
+    if (bottom) *bottom = p[2];
+    if (left) *left = p[3];
+}
+
+static int treeview_clamp_scroll(Layer* layer) {
+    if (!layer) return 0;
+    int max_offset = layer->content_height - layer->rect.h;
+    if (max_offset < 0) max_offset = 0;
+    int old_offset = layer->scroll_offset;
+    if (layer->scroll_offset < 0) layer->scroll_offset = 0;
+    else if (layer->scroll_offset > max_offset) layer->scroll_offset = max_offset;
+    return layer->scroll_offset != old_offset;
+}
+
 static void treeview_layer_destroy(Layer* layer) {
     if (!layer || !layer->component) {
         return;
@@ -675,7 +706,16 @@ int treeview_calculate_content_height(TreeViewComponent* component) {
     if (!component) return 0;
 
     int visible_count = treeview_count_visible_nodes(component);
-    return visible_count * component->item_height;
+    int height = visible_count * component->item_height;
+    if (component->layer) {
+        int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+        treeview_get_padding(component->layer, &padding_top, &padding_right,
+                             &padding_bottom, &padding_left);
+        (void)padding_right;
+        (void)padding_left;
+        height += padding_top + padding_bottom;
+    }
+    return height;
 }
 
 // 估算内容宽度（基于可见节点文本长度和缩进）
@@ -684,8 +724,12 @@ int treeview_estimate_content_width(TreeViewComponent* component) {
     Layer* layer = component->layer;
     if (!layer) return 0;
 
-    int left_margin = (layer->layout_manager && layer->layout_manager->padding[3] > 0)
-        ? layer->layout_manager->padding[3] : 0;
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_top;
+    (void)padding_bottom;
+    int left_margin = padding_left;
     float char_width = component->font_size * 0.55f;
     int max_width = 0;
 
@@ -725,7 +769,7 @@ int treeview_estimate_content_width(TreeViewComponent* component) {
             free(stack);
         }
     }
-    return max_width;
+    return max_width > 0 ? max_width + padding_right : 0;
 }
 
 // 更新滚动条状态
@@ -793,49 +837,56 @@ void treeview_scroll_to_node(TreeViewComponent* component, TreeNode* target_node
     }
     
     if (found) {
-        // 计算节点在屏幕上的Y坐标
-        int node_y = layer->rect.y + node_index * component->item_height - layer->scroll_offset;
-        
-        // 检查节点是否完全可见
-        int visible_top = layer->rect.y;
-        int visible_bottom = layer->rect.y + layer->rect.h;
+        treeview_update_scrollbar(component);
+
+        int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+        treeview_get_padding(layer, &padding_top, &padding_right,
+                             &padding_bottom, &padding_left);
+        (void)padding_right;
+        (void)padding_left;
+
+        // 计算节点在内容区域内的Y坐标
+        int node_y = layer->rect.y + padding_top +
+                     node_index * component->item_height - layer->scroll_offset;
+
+        // 检查节点是否完全可见（内容区域排除上下 padding）
+        int visible_top = layer->rect.y + padding_top;
+        int visible_bottom = layer->rect.y + layer->rect.h - padding_bottom;
         int node_top = node_y;
         int node_bottom = node_y + component->item_height;
-        
+
         // 如果节点不可见，滚动到使其可见
         if (node_top < visible_top) {
-            // 节点在可视区域上方，向上滚动
-            layer->scroll_offset += (visible_top - node_top);
-            if (layer->scroll_offset < 0) layer->scroll_offset = 0;
+            // 节点在可视区域上方，向上滚回
+            layer->scroll_offset -= (visible_top - node_top);
         } else if (node_bottom > visible_bottom) {
             // 节点在可视区域下方，向下滚动
             layer->scroll_offset += (node_bottom - visible_bottom);
-            
-            // 确保不超过最大滚动偏移
-            int content_height = treeview_calculate_content_height(component);
-            int max_offset = content_height - layer->rect.h;
-            if (max_offset < 0) max_offset = 0;
-            if (layer->scroll_offset > max_offset) layer->scroll_offset = max_offset;
         }
-        
+        treeview_clamp_scroll(layer);
+
         // 更新滚动条状态
         treeview_update_scrollbar(component);
     }
 }
 
 static int treeview_get_visible_height(Layer* layer) {
-    int visible_height = layer->rect.h;
-    if (layer->layout_manager) {
-        visible_height -= layer->layout_manager->padding[0] + layer->layout_manager->padding[2];
-    }
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_right;
+    (void)padding_left;
+    int visible_height = layer->rect.h - padding_top - padding_bottom;
     return visible_height > 0 ? visible_height : 0;
 }
 
 static int treeview_get_visible_width(Layer* layer) {
-    int visible_width = layer->rect.w;
-    if (layer->layout_manager) {
-        visible_width -= layer->layout_manager->padding[1] + layer->layout_manager->padding[3];
-    }
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_top;
+    (void)padding_bottom;
+    int visible_width = layer->rect.w - padding_left - padding_right;
     return visible_width > 0 ? visible_width : 0;
 }
 
@@ -843,12 +894,17 @@ static int treeview_get_vertical_scrollbar_track(Layer* layer, Rect* track_out) 
     if (!layer || !track_out) return 0;
 
     int visible_height = treeview_get_visible_height(layer);
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_right;
+    (void)padding_left;
     if ((layer->scrollable == 1 || layer->scrollable == 3) &&
         layer->scrollbar_v && layer->scrollbar_v->visible &&
-        layer->content_height > visible_height) {
+        layer->content_height > layer->rect.h) {
         int thickness = layer->scrollbar_v->thickness > 0 ? layer->scrollbar_v->thickness : 8;
         track_out->x = layer->rect.x + layer->rect.w - thickness;
-        track_out->y = layer->rect.y;
+        track_out->y = layer->rect.y + padding_top;
         track_out->w = thickness;
         track_out->h = visible_height;
         return 1;
@@ -860,12 +916,16 @@ static int treeview_get_horizontal_scrollbar_track(Layer* layer, Rect* track_out
     if (!layer || !track_out) return 0;
 
     int visible_width = treeview_get_visible_width(layer);
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_top;
     if ((layer->scrollable == 2 || layer->scrollable == 3) &&
         layer->scrollbar_h && layer->scrollbar_h->visible &&
-        layer->content_width > visible_width) {
+        layer->content_width > layer->rect.w) {
         int thickness = layer->scrollbar_h->thickness > 0 ? layer->scrollbar_h->thickness : 8;
-        track_out->x = layer->rect.x;
-        track_out->y = layer->rect.y + layer->rect.h - thickness;
+        track_out->x = layer->rect.x + padding_left;
+        track_out->y = layer->rect.y + layer->rect.h - padding_bottom - thickness;
         track_out->w = visible_width;
         track_out->h = thickness;
         return 1;
@@ -890,7 +950,13 @@ static int treeview_content_right_x(Layer* layer) {
     if (treeview_get_vertical_scrollbar_track(layer, &track)) {
         return track.x;
     }
-    return layer->rect.x + layer->rect.w;
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_top;
+    (void)padding_bottom;
+    (void)padding_left;
+    return layer->rect.x + layer->rect.w - padding_right;
 }
 
 static int treeview_content_bottom_y(Layer* layer) {
@@ -898,7 +964,13 @@ static int treeview_content_bottom_y(Layer* layer) {
     if (treeview_get_horizontal_scrollbar_track(layer, &track)) {
         return track.y;
     }
-    return layer->rect.y + layer->rect.h;
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_top;
+    (void)padding_right;
+    (void)padding_left;
+    return layer->rect.y + layer->rect.h - padding_bottom;
 }
 
 // 根据位置获取节点
@@ -908,15 +980,20 @@ TreeNode* treeview_get_node_from_position(TreeViewComponent* component, int x, i
     Layer* layer = component->layer;
     int content_right = treeview_content_right_x(layer);
     int content_bottom = treeview_content_bottom_y(layer);
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_right;
+    (void)padding_bottom;
 
-    // 检查是否在内容区域内（排除滚动条轨道）
-    if (x < layer->rect.x || x >= content_right ||
-        y < layer->rect.y || y >= content_bottom) {
+    // 检查是否在内容区域内（排除 padding 与滚动条轨道）
+    if (x < layer->rect.x + padding_left || x >= content_right ||
+        y < layer->rect.y + padding_top || y >= content_bottom) {
         return NULL;
     }
     
-    // 考虑滚动偏移
-    int item_y = component->layer->rect.y - component->layer->scroll_offset;
+    // 考虑 padding 与滚动偏移
+    int item_y = layer->rect.y + padding_top - layer->scroll_offset;
     
     // 遍历可见节点
     for (int i = 0; i < component->root_count; i++) {
@@ -973,13 +1050,17 @@ TreeNode* treeview_get_node_from_position(TreeViewComponent* component, int x, i
 int treeview_is_expand_icon_clicked(TreeViewComponent* component, TreeNode* node, int x, int y) {
     if (!component || !node || (node->child_count == 0 && !node->expandable)) return 0;
     
-    // 计算节点位置，考虑滚动偏移
-    int item_y = component->layer->rect.y - component->layer->scroll_offset;
+    // 计算节点位置，考虑 padding 与滚动偏移
+    Layer* layer = component->layer;
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    (void)padding_right;
+    (void)padding_bottom;
+    int item_y = layer->rect.y + padding_top - layer->scroll_offset;
     
     // 与渲染一致的左边距
-    Layer* layer = component->layer;
-    int left_margin = (layer->layout_manager && layer->layout_manager->padding[3] > 0)
-        ? layer->layout_manager->padding[3] : 0;
+    int left_margin = padding_left;
     
     // 查找节点在可见节点中的位置
     for (int i = 0; i < component->root_count; i++) {
@@ -1219,7 +1300,8 @@ void treeview_component_handle_scroll_event(Layer* layer, int scroll_delta) {
 
     TreeViewComponent* component = (TreeViewComponent*)layer->component;
     treeview_update_scrollbar(component);
-    if (layout_scroll_vertical(layer, -scroll_delta * 20)) {
+    layer->scroll_offset += scroll_delta * 20;
+    if (treeview_clamp_scroll(layer)) {
         treeview_update_scrollbar(component);
         mark_layer_dirty(layer, DIRTY_LAYOUT | DIRTY_TEXT);
     }
@@ -1235,18 +1317,18 @@ int treeview_component_handle_key_event(Layer* layer, KeyEvent* event) {
         switch (event->data.key.key_code) {
             case SDLK_UP: {
                 // 垂直向上滚动
+                treeview_update_scrollbar(component);
                 layer->scroll_offset -= component->item_height;
-                if (layer->scroll_offset < 0) layer->scroll_offset = 0;
+                treeview_clamp_scroll(layer);
                 treeview_update_scrollbar(component);
                 break;
             }
 
             case SDLK_DOWN: {
                 // 垂直向下滚动
+                treeview_update_scrollbar(component);
                 layer->scroll_offset += component->item_height;
-                int max_offset = treeview_calculate_content_height(component) - layer->rect.h;
-                if (max_offset < 0) max_offset = 0;
-                if (layer->scroll_offset > max_offset) layer->scroll_offset = max_offset;
+                treeview_clamp_scroll(layer);
                 treeview_update_scrollbar(component);
                 break;
             }
@@ -1290,33 +1372,175 @@ int treeview_component_handle_key_event(Layer* layer, KeyEvent* event) {
     return 0;
 }
 
+static void treeview_render_node(Layer* layer, TreeViewComponent* component,
+                                 TreeNode* node, int item_y, int text_height,
+                                 int inner_x, int inner_w, int content_right) {
+    int row_h = component->item_height;
+    if (!layer || !component || !node) return;
+
+    int level_x = inner_x + node->level * component->indent_width;
+    Color default_color = layer->color.a > 0 ? layer->color : component->text_color;
+    Color text_color = node->selected ? component->selected_text_color : default_color;
+
+    if (node->selected && component->selected_bg_color.a > 0) {
+        Rect sel_rect = {inner_x, item_y, inner_w, row_h};
+        backend_render_fill_rect(&sel_rect, component->selected_bg_color);
+    }
+
+    if (node->child_count > 0 || node->expandable) {
+        int icon_x = level_x;
+        int icon_y = item_y + (row_h - 10) / 2;
+        Texture* icon_tex = NULL;
+        int tex_owned = 0;
+
+        if (node->expanded) {
+            const char* path = node->collapse_icon_path ? node->collapse_icon_path : component->collapse_icon_path;
+            if (path && !node->collapse_icon_tex && !node->collapse_icon_failed) {
+                node->collapse_icon_tex = backend_load_texture((char*)path);
+                if (!node->collapse_icon_tex) node->collapse_icon_failed = 1;
+            }
+            if (node->collapse_icon_tex) {
+                icon_tex = node->collapse_icon_tex;
+            } else {
+                const char* text = node->collapse_icon ? node->collapse_icon : component->collapse_icon;
+                if (text && layer->font && layer->font->default_font) {
+                    icon_tex = backend_render_texture(layer->font->default_font, text,
+                                                      component->expand_icon_color);
+                    tex_owned = 1;
+                }
+            }
+        } else {
+            const char* path = node->expand_icon_path ? node->expand_icon_path : component->expand_icon_path;
+            if (path && !node->expand_icon_tex && !node->expand_icon_failed) {
+                node->expand_icon_tex = backend_load_texture((char*)path);
+                if (!node->expand_icon_tex) node->expand_icon_failed = 1;
+            }
+            if (node->expand_icon_tex) {
+                icon_tex = node->expand_icon_tex;
+            } else {
+                const char* text = node->expand_icon ? node->expand_icon : component->expand_icon;
+                if (text && layer->font && layer->font->default_font) {
+                    icon_tex = backend_render_texture(layer->font->default_font, text,
+                                                      component->expand_icon_color);
+                    tex_owned = 1;
+                }
+            }
+        }
+
+        if (icon_tex) {
+            int tw = 0, th = 0;
+            backend_query_texture(icon_tex, NULL, NULL, &tw, &th);
+            Rect dst = {icon_x,
+                        icon_y + (int)((10 - th / yui_density) / 2),
+                        (int)(tw / yui_density),
+                        (int)(th / yui_density)};
+            backend_render_text_copy(icon_tex, NULL, &dst);
+            if (tex_owned) backend_render_text_destroy(icon_tex);
+        } else {
+            Rect icon_rect = {icon_x, icon_y, 10, 10};
+            backend_render_rounded_rect(&icon_rect, component->expand_icon_color, 2);
+            Rect minus_rect = {icon_x + 2, icon_y + 4, 6, 2};
+            backend_render_rect(&minus_rect, (Color){255, 255, 255, 255});
+            if (!node->expanded) {
+                Rect plus_rect = {icon_x + 4, icon_y + 2, 2, 6};
+                backend_render_rect(&plus_rect, (Color){255, 255, 255, 255});
+            }
+        }
+    }
+
+    if (node->text && layer->font && layer->font->default_font) {
+        int base_text_x = level_x + 20;
+        int text_y_base = item_y + (row_h - text_height) / 2;
+        int text_x_offset = 0;
+
+        Texture* node_icon_tex = NULL;
+        int node_icon_owned = 0;
+        if (node->icon && !node->icon_tex && !node->icon_load_failed) {
+            if (strchr(node->icon, '.') || strchr(node->icon, '/') || strchr(node->icon, '\\')) {
+                node->icon_tex = backend_load_texture(node->icon);
+            }
+            if (!node->icon_tex) node->icon_load_failed = 1;
+        }
+        if (node->icon_tex) {
+            node_icon_tex = node->icon_tex;
+        } else if (node->icon_text) {
+            node_icon_tex = backend_render_texture(layer->font->default_font,
+                                                   node->icon_text, text_color);
+            node_icon_owned = 1;
+        }
+        if (node_icon_tex) {
+            int iw = 0, ih = 0;
+            backend_query_texture(node_icon_tex, NULL, NULL, &iw, &ih);
+            int icon_max_size = component->icon_size > 0 ? component->icon_size : row_h - 10;
+            if (icon_max_size < 1) icon_max_size = 1;
+            int icon_w = (int)(iw / yui_density);
+            int icon_h = (int)(ih / yui_density);
+            if (icon_w > icon_max_size || icon_h > icon_max_size) {
+                float ratio = (float)icon_w / (float)(icon_h > 0 ? icon_h : 1);
+                if (ratio > 1.0f) {
+                    icon_w = icon_max_size;
+                    icon_h = (int)(icon_max_size / ratio);
+                } else {
+                    icon_h = icon_max_size;
+                    icon_w = (int)(icon_max_size * ratio);
+                }
+            }
+            Rect ir = {base_text_x, text_y_base + (icon_max_size - icon_h) / 2, icon_w, icon_h};
+            backend_render_text_copy(node_icon_tex, NULL, &ir);
+            if (node_icon_owned) backend_render_text_destroy(node_icon_tex);
+            text_x_offset = icon_w + 4;
+        }
+
+        Texture* text_texture = backend_render_texture(layer->font->default_font,
+                                                       node->text, text_color);
+        if (text_texture) {
+            int actual_text_width = 0, actual_text_height = 0;
+            backend_query_texture(text_texture, NULL, NULL,
+                                  &actual_text_width, &actual_text_height);
+            int text_x = base_text_x + text_x_offset;
+            int text_y = item_y + (row_h - (int)(actual_text_height / yui_density)) / 2;
+            Rect text_rect = {
+                text_x,
+                text_y,
+                (int)(actual_text_width / yui_density),
+                (int)(actual_text_height / yui_density)
+            };
+
+            Rect* p_src = NULL;
+            Rect src_clip;
+            if (text_rect.x + text_rect.w > content_right) {
+                int clipped_w = content_right - text_rect.x;
+                if (clipped_w <= 0) {
+                    backend_render_text_destroy(text_texture);
+                    return;
+                }
+                src_clip.x = 0;
+                src_clip.y = 0;
+                src_clip.w = (int)(clipped_w * yui_density);
+                src_clip.h = actual_text_height;
+                p_src = &src_clip;
+                text_rect.w = clipped_w;
+            }
+            if (text_rect.y + text_rect.h > item_y + row_h) {
+                text_rect.h = item_y + row_h - text_rect.y;
+            }
+            if (text_rect.w > 0 && text_rect.h > 0) {
+                backend_render_text_copy(text_texture, p_src, &text_rect);
+            }
+            backend_render_text_destroy(text_texture);
+        }
+    }
+}
+
 // 渲染树视图
 void treeview_component_render(Layer* layer) {
     if (!layer || !layer->component) return;
-    
+
     TreeViewComponent* component = (TreeViewComponent*)layer->component;
-    
+
     // 更新滚动条状态
     treeview_update_scrollbar(component);
-    
-    // 设置裁剪区域（与父级 scroll clip 取交集，避免穿透）
-    Rect prev_clip;
-    if (!render_clip_push(&layer->rect, &prev_clip)) {
-        return;
-    }
-    
-    // 使用纹理获取实际文本高度
-    int text_height = 20; // 默认高度
-    if (layer->font && layer->font->default_font) {
-        Texture* temp_tex = backend_render_texture(layer->font->default_font, "A", (Color){0, 0, 0, 255});
-        if (temp_tex) {
-            int temp_width, temp_height;
-            backend_query_texture(temp_tex, NULL, NULL, &temp_width, &temp_height);
-            text_height = temp_height / yui_density;
-            backend_render_text_destroy(temp_tex);
-        }
-    }
-    
+
     // 绘制背景
     Rect bg_rect = {layer->rect.x, layer->rect.y, layer->rect.w, layer->rect.h};
     if (layer->bg_color.a > 0) {
@@ -1325,351 +1549,80 @@ void treeview_component_render(Layer* layer) {
         else
             backend_render_fill_rect(&bg_rect, layer->bg_color);
     }
-    
-    // 计算左边距（使用 layer 的 padding，无配置时默认 20）
-    int left_margin = (layer->layout_manager && layer->layout_manager->padding[3] > 0)
-        ? layer->layout_manager->padding[3] : 0;
-    
-    // 应用滚动偏移
-    int item_y = layer->rect.y - layer->scroll_offset;
-    
-    // 计算可见范围
-    int visible_top = layer->rect.y;
-    int visible_bottom = layer->rect.y + layer->rect.h;
-    
-    // 渲染可见节点，应用可见性裁剪
+
+    int padding_top = 0, padding_right = 0, padding_bottom = 0, padding_left = 0;
+    treeview_get_padding(layer, &padding_top, &padding_right,
+                         &padding_bottom, &padding_left);
+    int content_w = layer->rect.w - padding_left - padding_right;
+    int content_h = layer->rect.h - padding_top - padding_bottom;
+    if (content_w < 1 || content_h < 1) return;
+
+    Rect content_rect = {
+        layer->rect.x + padding_left,
+        layer->rect.y + padding_top,
+        content_w,
+        content_h
+    };
+    Rect prev_clip;
+    if (!render_clip_push(&content_rect, &prev_clip)) {
+        return;
+    }
+
+    // 使用纹理获取实际文本高度
+    int text_height = 20;
+    if (layer->font && layer->font->default_font) {
+        Texture* temp_tex = backend_render_texture(layer->font->default_font, "A",
+                                                   (Color){0, 0, 0, 255});
+        if (temp_tex) {
+            int temp_width = 0, temp_height = 0;
+            backend_query_texture(temp_tex, NULL, NULL, &temp_width, &temp_height);
+            text_height = (int)(temp_height / yui_density);
+            backend_render_text_destroy(temp_tex);
+        }
+    }
+
+    int content_right = treeview_content_right_x(layer);
+    if (content_right > layer->rect.x + layer->rect.w - padding_right) {
+        content_right = layer->rect.x + layer->rect.w - padding_right;
+    }
+    int inner_x = layer->rect.x + padding_left - layer->scroll_offset_x;
+    int inner_w = content_right - (layer->rect.x + padding_left);
+    if (inner_w < 1) inner_w = content_w;
+
+    int item_y = layer->rect.y + padding_top - layer->scroll_offset;
+    int visible_top = layer->rect.y + padding_top;
+    int visible_bottom = layer->rect.y + layer->rect.h - padding_bottom;
+
     for (int i = 0; i < component->root_count; i++) {
         TreeNode* node = component->root_nodes[i];
-        
-        // 简化的可见性检查：只跳过完全在可见区域外的节点
-        int should_render_node = !(item_y + component->item_height < visible_top || item_y > visible_bottom);
-        
-        if (should_render_node) {
-            // 绘制节点
-            int text_x = layer->rect.x - layer->scroll_offset_x + node->level * component->indent_width + 20;
-            int text_y = item_y + (component->item_height - text_height) / 2;
-            
-            // 绘制背景
-            if (node->selected) {
-                Rect sel_rect = {layer->rect.x, item_y, layer->rect.w, component->item_height};
-                backend_render_fill_rect(&sel_rect, component->selected_bg_color);
-            }
-            
-            // 绘制展开/折叠图标
-            if (node->child_count > 0 || node->expandable) {
-                int icon_x = layer->rect.x - layer->scroll_offset_x + node->level * component->indent_width + left_margin;
-                int icon_y = item_y + (component->item_height - 10) / 2;
 
-                // 尝试加载 SVG/图片图标 → 文字图标 → 默认矩形 +/-
-                Texture* icon_tex = NULL;
-                int tex_owned = 0;
-
-                if (node->expanded) {
-                    const char* path = node->collapse_icon_path ? node->collapse_icon_path : component->collapse_icon_path;
-                    if (path && !node->collapse_icon_tex && !node->collapse_icon_failed) {
-                        node->collapse_icon_tex = backend_load_texture((char*)path);
-                        if (!node->collapse_icon_tex) node->collapse_icon_failed = 1;
-                    }
-                    if (node->collapse_icon_tex) { icon_tex = node->collapse_icon_tex; }
-                    else {
-                        const char* text = node->collapse_icon ? node->collapse_icon : component->collapse_icon;
-                        if (text) { icon_tex = backend_render_texture(layer->font->default_font, text, component->expand_icon_color); tex_owned = 1; }
-                    }
-                } else {
-                    const char* path = node->expand_icon_path ? node->expand_icon_path : component->expand_icon_path;
-                    if (path && !node->expand_icon_tex && !node->expand_icon_failed) {
-                        node->expand_icon_tex = backend_load_texture((char*)path);
-                        if (!node->expand_icon_tex) node->expand_icon_failed = 1;
-                    }
-                    if (node->expand_icon_tex) { icon_tex = node->expand_icon_tex; }
-                    else {
-                        const char* text = node->expand_icon ? node->expand_icon : component->expand_icon;
-                        if (text) { icon_tex = backend_render_texture(layer->font->default_font, text, component->expand_icon_color); tex_owned = 1; }
-                    }
-                }
-
-                if (icon_tex) {
-                    int tw, th;
-                    backend_query_texture(icon_tex, NULL, NULL, &tw, &th);
-                    Rect dst = {icon_x, icon_y + (10 - th/yui_density) / 2, tw/yui_density, th/yui_density};
-                    backend_render_text_copy(icon_tex, NULL, &dst);
-                    if (tex_owned) backend_render_text_destroy(icon_tex);
-                } else {
-                    // 绘制图标背景
-                    Rect icon_rect = {icon_x, icon_y, 10, 10};
-                    backend_render_rounded_rect(&icon_rect, component->expand_icon_color, 2);
-
-                    // 绘制图标符号
-                    if (node->expanded) {
-                        Rect minus_rect = {icon_x + 2, icon_y + 4, 6, 2};
-                        backend_render_rect(&minus_rect, (Color){255, 255, 255, 255});
-                    } else {
-                        Rect minus_rect = {icon_x + 2, icon_y + 4, 6, 2};
-                        backend_render_rect(&minus_rect, (Color){255, 255, 255, 255});
-                        Rect plus_rect = {icon_x + 4, icon_y + 2, 2, 6};
-                        backend_render_rect(&plus_rect, (Color){255, 255, 255, 255});
-                    }
-                }
-            }
-
-            // 绘制文本（优先使用 layer->color，降级到组件默认色）
-            Color default_color = layer->color.a > 0 ? layer->color : component->text_color;
-            Color text_color = node->selected ? component->selected_text_color : default_color;
-            if (node->text && layer->font && layer->font->default_font) {
-                // 计算文本起始X：展开图标(10px) + 间距(8px)
-                int base_text_x = layer->rect.x - layer->scroll_offset_x + node->level * component->indent_width + left_margin + 18;
-                int text_y_base = item_y + (component->item_height - text_height) / 2;
-                int text_x_offset = 0;
-
-                // 绘制节点icon: 优先加载SVG/图片，回退到icon_text文本
-                Texture* node_icon_tex = NULL;
-                int node_icon_owned = 0;
-                if (node->icon && !node->icon_tex && !node->icon_load_failed) {
-                    // 只有看起来像文件路径时才尝试加载图片
-                    if (strchr(node->icon, '.') || strchr(node->icon, '/') || strchr(node->icon, '\\')) {
-                        node->icon_tex = backend_load_texture(node->icon);
-                    }
-                    if (!node->icon_tex) node->icon_load_failed = 1; /* 失败只试一次 ✓ */
-                }
-                if (node->icon_tex) {
-                    node_icon_tex = node->icon_tex;
-                } else if (node->icon_text) {
-                    node_icon_tex = backend_render_texture(layer->font->default_font, node->icon_text, text_color);
-                    node_icon_owned = 1;
-                }
-                if (node_icon_tex) {
-                    int iw, ih;
-                    backend_query_texture(node_icon_tex, NULL, NULL, &iw, &ih);
-                    int icon_max_size = component->icon_size > 0 ? component->icon_size : component->item_height - 10;
-                    int icon_w = iw / yui_density;
-                    int icon_h = ih / yui_density;
-                    if (icon_w > icon_max_size || icon_h > icon_max_size) {
-                        float ratio = (float)icon_w / icon_h;
-                        if (ratio > 1.0f) {
-                            icon_w = icon_max_size;
-                            icon_h = (int)(icon_max_size / ratio);
-                        } else {
-                            icon_h = icon_max_size;
-                            icon_w = (int)(icon_max_size * ratio);
-                        }
-                    }
-                    Rect ir = {base_text_x, text_y_base + (icon_max_size - icon_h) / 2, icon_w, icon_h};
-                    backend_render_text_copy(node_icon_tex, NULL, &ir);
-                    if (node_icon_owned) backend_render_text_destroy(node_icon_tex);
-                    text_x_offset = icon_w + 4;
-                }
-
-                Texture* text_texture = backend_render_texture(layer->font->default_font, node->text, text_color);
-                if (text_texture) {
-                    int actual_text_width, actual_text_height;
-                    backend_query_texture(text_texture, NULL, NULL, &actual_text_width, &actual_text_height);
-
-                    // 计算文本位置(加上icon偏移)
-                    int text_x = base_text_x + text_x_offset;
-                    int text_y = item_y + (component->item_height - actual_text_height / yui_density) / 2;
-
-                    Rect text_rect = {
-                        text_x,
-                        text_y,
-                        actual_text_width / yui_density,
-                        actual_text_height / yui_density
-                    };
-
-                    // 确保文本不会超出边界，同时裁剪源纹理防止字体压缩
-                    Rect* p_src = NULL;
-                    Rect src_clip;
-                    if (text_rect.x + text_rect.w > layer->rect.x + layer->rect.w) {
-                        int clipped_w = layer->rect.x + layer->rect.w - text_rect.x;
-                        if (clipped_w <= 0) { backend_render_text_destroy(text_texture); continue; }
-                        src_clip.x = 0;
-                        src_clip.y = 0;
-                        src_clip.w = (int)(clipped_w * yui_density);
-                        src_clip.h = actual_text_height;
-                        p_src = &src_clip;
-                        text_rect.w = clipped_w;
-                    }
-                    if (text_rect.y + text_rect.h > item_y + component->item_height) {
-                        text_rect.h = item_y + component->item_height - text_rect.y;
-                    }
-
-                    backend_render_text_copy(text_texture, p_src, &text_rect);
-                    backend_render_text_destroy(text_texture);
-                }
-            }
+        if (!(item_y + component->item_height < visible_top || item_y > visible_bottom)) {
+            treeview_render_node(layer, component, node, item_y, text_height,
+                                 inner_x, inner_w, content_right);
         }
-        
+
         item_y += component->item_height;
-        
-        // 如果节点展开，递归渲染子节点
+
         if (node->expanded && node->child_count > 0) {
-            // 使用栈来模拟递归
             TreeNode** stack = (TreeNode**)malloc(sizeof(TreeNode*) * node->child_count);
+            if (!stack) continue;
             int stack_top = 0;
-            
-            // 将子节点压入栈
             for (int j = node->child_count - 1; j >= 0; j--) {
                 stack[stack_top++] = node->children[j];
             }
-            
-            // 处理栈中的节点
+
             while (stack_top > 0) {
                 TreeNode* current = stack[--stack_top];
-                
-                // 简化的子节点可见性检查：只跳过完全在可见区域外的节点
-                int should_render_current = !(item_y + component->item_height < visible_top || item_y > visible_bottom);
-                
-                if (should_render_current) {
-                        int current_text_x = layer->rect.x - layer->scroll_offset_x + current->level * component->indent_width + 20;
-                    int current_text_y = item_y + (component->item_height - text_height) / 2;
-                    
-                    // 绘制背景
-                    if (current->selected) {
-                        Rect sel_rect = {layer->rect.x, item_y, layer->rect.w, component->item_height};
-                        backend_render_fill_rect(&sel_rect, component->selected_bg_color);
-                    }
-                    
-                    // 绘制展开/折叠图标
-                    if (current->child_count > 0 || current->expandable) {
-                        int icon_x = layer->rect.x - layer->scroll_offset_x + current->level * component->indent_width + left_margin;
-                        int icon_y = item_y + (component->item_height - 10) / 2;
-
-                        Texture* icon_tex = NULL;
-                        int tex_owned = 0;
-
-                        if (current->expanded) {
-                            const char* path = current->collapse_icon_path ? current->collapse_icon_path : component->collapse_icon_path;
-                            if (path && !current->collapse_icon_tex) {
-                                current->collapse_icon_tex = backend_load_texture((char*)path);
-                            }
-                            if (current->collapse_icon_tex) { icon_tex = current->collapse_icon_tex; }
-                            else {
-                                const char* text = current->collapse_icon ? current->collapse_icon : component->collapse_icon;
-                                if (text) { icon_tex = backend_render_texture(layer->font->default_font, text, component->expand_icon_color); tex_owned = 1; }
-                            }
-                        } else {
-                            const char* path = current->expand_icon_path ? current->expand_icon_path : component->expand_icon_path;
-                            if (path && !current->expand_icon_tex) {
-                                current->expand_icon_tex = backend_load_texture((char*)path);
-                            }
-                            if (current->expand_icon_tex) { icon_tex = current->expand_icon_tex; }
-                            else {
-                                const char* text = current->expand_icon ? current->expand_icon : component->expand_icon;
-                                if (text) { icon_tex = backend_render_texture(layer->font->default_font, text, component->expand_icon_color); tex_owned = 1; }
-                            }
-                        }
-
-                        if (icon_tex) {
-                            int tw, th;
-                            backend_query_texture(icon_tex, NULL, NULL, &tw, &th);
-                            Rect dst = {icon_x, icon_y + (10 - th/yui_density) / 2, tw/yui_density, th/yui_density};
-                            backend_render_text_copy(icon_tex, NULL, &dst);
-                            if (tex_owned) backend_render_text_destroy(icon_tex);
-                        } else {
-                            // 绘制图标背景
-                            Rect icon_rect = {icon_x, icon_y, 10, 10};
-                            backend_render_rounded_rect(&icon_rect, component->expand_icon_color, 2);
-
-                            // 绘制图标符号
-                            if (current->expanded) {
-                                Rect minus_rect = {icon_x + 2, icon_y + 4, 6, 2};
-                                backend_render_rect(&minus_rect, (Color){255, 255, 255, 255});
-                            } else {
-                                Rect minus_rect = {icon_x + 2, icon_y + 4, 6, 2};
-                                backend_render_rect(&minus_rect, (Color){255, 255, 255, 255});
-                                Rect plus_rect = {icon_x + 4, icon_y + 2, 2, 6};
-                                backend_render_rect(&plus_rect, (Color){255, 255, 255, 255});
-                            }
-                        }
-                    }
-                    
-                    // 绘制文本 - 修复后的代码
-                    Color current_text_color = current->selected ? component->selected_text_color : component->text_color;
-                    if (current->text && layer->font && layer->font->default_font) {
-                        // base text x: 展开图标(10px) + 间距(10px)
-                        int base_text_x = layer->rect.x - layer->scroll_offset_x + current->level * component->indent_width + left_margin + 20;
-                        int text_y_base = item_y + (component->item_height - text_height) / 2;
-                        int text_x_offset = 0;
-
-                        // 绘制节点icon: 优先加载SVG/图片，回退到icon_text文本
-                        Texture* child_icon_tex = NULL;
-                        int child_icon_owned = 0;
-                        if (current->icon && !current->icon_tex) {
-                            if (strchr(current->icon, '.') || strchr(current->icon, '/') || strchr(current->icon, '\\')) {
-                                current->icon_tex = backend_load_texture(current->icon);
-                            }
-                        }
-                        if (current->icon_tex) {
-                            child_icon_tex = current->icon_tex;
-                        } else if (current->icon_text) {
-                            child_icon_tex = backend_render_texture(layer->font->default_font, current->icon_text, current_text_color);
-                            child_icon_owned = 1;
-                        }
-                        if (child_icon_tex) {
-                            int iw, ih;
-                            backend_query_texture(child_icon_tex, NULL, NULL, &iw, &ih);
-                            int icon_max_size = component->icon_size > 0 ? component->icon_size : component->item_height - 10;
-                            int icon_w = iw / yui_density;
-                            int icon_h = ih / yui_density;
-                            if (icon_w > icon_max_size || icon_h > icon_max_size) {
-                                float ratio = (float)icon_w / icon_h;
-                                if (ratio > 1.0f) {
-                                    icon_w = icon_max_size;
-                                    icon_h = (int)(icon_max_size / ratio);
-                                } else {
-                                    icon_h = icon_max_size;
-                                    icon_w = (int)(icon_max_size * ratio);
-                                }
-                            }
-                            Rect ir = {base_text_x, text_y_base + (icon_max_size - icon_h) / 2, icon_w, icon_h};
-                            backend_render_text_copy(child_icon_tex, NULL, &ir);
-                            if (child_icon_owned) backend_render_text_destroy(child_icon_tex);
-                            text_x_offset = icon_w + 4;
-                        }
-
-                        Texture* text_texture = backend_render_texture(layer->font->default_font, current->text, current_text_color);
-                        if (text_texture) {
-                            int actual_text_width, actual_text_height;
-                            backend_query_texture(text_texture, NULL, NULL, &actual_text_width, &actual_text_height);
-
-                            // 计算文本位置
-                            int current_text_x = base_text_x + text_x_offset;
-                            int current_text_y = item_y + (component->item_height - actual_text_height / yui_density) / 2;
-
-                            Rect text_rect = {
-                                current_text_x,
-                                current_text_y,
-                                actual_text_width / yui_density,
-                                actual_text_height / yui_density
-                            };
-
-                            // 确保文本不会超出边界，同时裁剪源纹理防止字体压缩
-                            Rect* p_src = NULL;
-                            Rect src_clip;
-                            if (text_rect.x + text_rect.w > layer->rect.x + layer->rect.w) {
-                                int clipped_w = layer->rect.x + layer->rect.w - text_rect.x;
-                                if (clipped_w <= 0) { backend_render_text_destroy(text_texture); continue; }
-                                src_clip.x = 0;
-                                src_clip.y = 0;
-                                src_clip.w = (int)(clipped_w * yui_density);
-                                src_clip.h = actual_text_height;
-                                p_src = &src_clip;
-                                text_rect.w = clipped_w;
-                            }
-                            if (text_rect.y + text_rect.h > item_y + component->item_height) {
-                                text_rect.h = item_y + component->item_height - text_rect.y;
-                            }
-
-                            backend_render_text_copy(text_texture, p_src, &text_rect);
-                            backend_render_text_destroy(text_texture);
-                        }
-                    }
+                if (!(item_y + component->item_height < visible_top || item_y > visible_bottom)) {
+                    treeview_render_node(layer, component, current, item_y, text_height,
+                                         inner_x, inner_w, content_right);
                 }
-                
+
                 item_y += component->item_height;
-                
-                // 如果节点展开，将子节点压入栈
+
                 if (current->expanded && current->child_count > 0) {
-                    TreeNode** new_stack = (TreeNode**)realloc(stack, sizeof(TreeNode*) * (stack_top + current->child_count));
+                    TreeNode** new_stack = (TreeNode**)realloc(
+                        stack, sizeof(TreeNode*) * (stack_top + current->child_count));
                     if (new_stack) {
                         stack = new_stack;
                         for (int j = current->child_count - 1; j >= 0; j--) {
@@ -1678,11 +1631,9 @@ void treeview_component_render(Layer* layer) {
                     }
                 }
             }
-            
             free(stack);
         }
     }
-    
-    // 恢复裁剪区域
+
     render_clip_pop(&prev_clip);
 }

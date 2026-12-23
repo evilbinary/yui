@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="YUI logo" width="128" height="128">
+</p>
+
 # YUI - Ya Ya User Interface
 
 [![License](https://img.shields.io/badge/license-LGPL--2.1-blue.svg)](LICENSE)
